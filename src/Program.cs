@@ -836,9 +836,9 @@ namespace ZimPlay
             }
 
             object virtualObj = J.Pegar(indice, "virtual");
-            bool virtual = virtualObj != null &&
+            bool ehVirtual = virtualObj != null &&
                 virtualObj.ToString().ToLowerInvariant() == "true";
-            if (virtual)
+            if (ehVirtual)
             {
                 string pastaVirtual = Path.Combine(raiz, "assets", "virtual", idIndice);
                 foreach (KeyValuePair<string, object> par in objetos)
@@ -2200,12 +2200,8 @@ namespace ZimPlay
         }
         void Erro(string titulo, Exception ex)
         {
-            MessageBox.Show(titulo + "
-
-Motivo: " + Rede.TraduzirGeral(ex) +
-                "
-
-Seus mundos não foram apagados.",
+            MessageBox.Show(titulo + "\n\nMotivo: " + Rede.TraduzirGeral(ex) +
+                "\n\nSeus mundos não foram apagados.",
                 "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
