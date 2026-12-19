@@ -1,5 +1,10 @@
 # Novidades do ZIM Play
 
+## Versão 5.1.1 — atualização limpa e versões antigas abrindo
+- Arrumado o resto da atualização: antes, ao atualizar, a versão antiga continuava aberta e sobravam dois arquivos na pasta (o ZIMPlay normal e o antigo). Agora a versão antiga fecha de verdade quando a nova abre, e a nova apaga sozinha o arquivo antigo e os temporários de download, deixando um ZIMPlay.exe só. Se o arquivo antigo ainda estiver em uso, ela tenta de novo por um minuto e, se precisar, limpa na próxima abertura. Mundos, contas e ajustes não são tocados
+- Arrumado o erro "arquivo não encontrado no servidor (erro 404)" ao jogar versões antigas como a 1.10.2: tem peça antiga do jogo que só existe como arquivo do Windows, sem o arquivo principal, e o ZIM Play tentava baixar esse arquivo principal que não existe. Agora ele baixa só o que a Mojang lista para cada versão. Conferido nas versões 1.10.2, 1.8.9, 1.12.2 e 1.16.5: todos os arquivos pedidos existem no servidor oficial
+- Continua leve para PC fraco, fecha quando o jogo abre e atualiza pela faixa verde, sem baixar nada na mão
+
 ## Versão 5.1.0 — completo de verdade: configurações, todas as versões e carregadores
 - Arrumado o erro ao jogar a 1.12.2 com Fabric: o Fabric não existe nessa versão (começa na 1.14) e o site dele respondia o tal erro 400 em inglês. Agora o ZIM Play explica em português e mostra o caminho certo: Forge + OptiFine na 1.12.2, ou 1.16.5 com o botão Deixar leve. Todo erro de rede agora é traduzido, dizendo o que fazer
 - Visual refeito para caber na tela de verdade: nada cortado em 1366x768 nem em 1280x720, botões inteiros, acentos certos em tudo, uma lua só no fundo e rodapé aparecendo

@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.1.0.0")]
-[assembly: AssemblyFileVersion("5.1.0.0")]
+[assembly: AssemblyVersion("5.1.1.0")]
+[assembly: AssemblyFileVersion("5.1.1.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.1.0";
+        public const string VersaoLauncher = "5.1.1";
         [STAThread]
         static void Main(string[] args)
         {
@@ -42,6 +42,9 @@ namespace ZimPlay
                 return;
             }
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2 (Windows 7)
+            // Limpeza da atualizacao: apaga a versao antiga que sobrou ao
+            // lado (ZIMPlay-antigo.exe) e temporarios, em segundo plano.
+            Atualizador.LimparRestos();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Janela());
@@ -763,7 +766,14 @@ namespace ZimPlay
                 if (regras != null && !RegraPermiteWindows(regras)) continue;
                 int pct = 20 + (int)(30.0 * i / Math.Max(1, libs.Count));
                 Dictionary<string, object> downloads = J.Obj(J.Pegar(lib, "downloads"));
-                if (J.Pegar(downloads, "artifact") == null && J.Txt(lib, "name") != null)
+                // Cuidado (era o erro 404 na 1.10.2): tem peca antiga que SO
+                // existe como arquivo do Windows (classifiers/natives), sem
+                // jar principal -- ex.: jinput-platform. Montar o endereco
+                // do jar principal na mao da 404, porque ele nao existe.
+                // So monta endereco quando a Mojang nao mandou "downloads"
+                // nenhum (perfil de carregador); com downloads, baixa so o
+                // que ela listou: artifact (se tiver) e natives.
+                if (J.Pegar(lib, "downloads") == null && J.Txt(lib, "name") != null)
                 {
                     string caminhoLib = CaminhoMaven(J.Txt(lib, "name"));
                     string baseLib = J.Txt(lib, "url") ?? "https://libraries.minecraft.net/";
@@ -1037,6 +1047,15 @@ namespace ZimPlay
                 else if (!string.IsNullOrEmpty(url))
                 {
                     BaixarConferindo(url, destino, J.Txt(artefato, "sha1"),
+                        "Baixando peça do " + nome + "...", 53);
+                    classpath.Add(destino);
+                }
+                else if (!string.IsNullOrEmpty(J.Txt(lib, "url")))
+                {
+                    // Perfil antigo do Forge: so nome + endereco base.
+                    string baseLib = J.Txt(lib, "url");
+                    if (!baseLib.EndsWith("/")) baseLib += "/";
+                    BaixarConferindo(baseLib + caminhoRel.Replace('\\', '/'), destino, null,
                         "Baixando peça do " + nome + "...", 53);
                     classpath.Add(destino);
                 }
@@ -1510,6 +1529,46 @@ namespace ZimPlay
                    "Por segurança, só atualize se você confia e quer mesmo.";
         }
 
+        // Limpeza depois de atualizar: a versao nova, ao abrir, apaga a
+        // antiga que ficou ao lado (ZIMPlay-antigo.exe) e temporarios de
+        // download, deixando um ZIMPlay.exe so. Se a antiga ainda estiver
+        // fechando (arquivo em uso), tenta de novo por ate ~1 minuto em
+        // segundo plano; se mesmo assim nao der, a proxima abertura limpa.
+        // Mundos, contas e ajustes ficam em ZIMPlay-dados e nao sao tocados.
+        public static void LimparRestos()
+        {
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    string atual = Application.ExecutablePath;
+                    string pasta = Path.GetDirectoryName(atual);
+                    for (int tentativa = 0; tentativa < 30; tentativa++)
+                    {
+                        bool sobrou = false;
+                        foreach (string resto in Directory.GetFiles(pasta, "ZIMPlay-antigo*.exe"))
+                        {
+                            if (string.Equals(resto, atual, StringComparison.OrdinalIgnoreCase))
+                                continue; // nunca apagar o programa que esta rodando
+                            try { File.Delete(resto); }
+                            catch { sobrou = true; } // ainda em uso: tenta de novo
+                        }
+                        string temporario = Path.Combine(pasta, "ZIMPlay-novo.exe.baixando");
+                        if (File.Exists(temporario) &&
+                            (DateTime.Now - File.GetLastWriteTime(temporario)).TotalMinutes > 2)
+                        {
+                            try { File.Delete(temporario); }
+                            catch { sobrou = true; }
+                        }
+                        if (!sobrou) return;
+                        Thread.Sleep(2000);
+                    }
+                }
+                catch { }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
         // Baixa para arquivo temporario ao lado do programa, confere e troca.
         // Mundos, contas e configuracoes ficam na pasta ZIMPlay-dados e nao
         // sao tocados. Se algo falhar, a versao atual continua funcionando.
@@ -1549,7 +1608,17 @@ namespace ZimPlay
                 ConferirArquivoNovo(temporario, info);
 
                 // Troca segura: o Windows deixa renomear o programa aberto.
-                if (File.Exists(reserva)) File.Delete(reserva);
+                // Se sobrou um antigo de outra atualizacao e ele estiver em
+                // uso, nao trava: guarda com numero e a limpeza apaga depois.
+                if (File.Exists(reserva))
+                {
+                    try { File.Delete(reserva); }
+                    catch
+                    {
+                        reserva = Path.Combine(pasta,
+                            "ZIMPlay-antigo-" + DateTime.Now.Ticks + ".exe");
+                    }
+                }
                 File.Move(caminhoAtual, reserva);
                 try
                 {
@@ -1561,7 +1630,8 @@ namespace ZimPlay
                     try { File.Move(reserva, caminhoAtual); } catch { }
                     throw;
                 }
-                avisar("Atualização pronta. Abrindo a versão " + info.Versao + "...", 100);
+                avisar("Atualização pronta. Abrindo a versão " + info.Versao +
+                       " e fechando esta antiga...", 100);
                 Process.Start(caminhoAtual);
             }
             catch
@@ -3934,8 +4004,13 @@ namespace ZimPlay
                 {
                     Atualizador.BaixarETrocar(info, Avisar);
                     BeginInvoke((MethodInvoker)delegate {
-                        // A versao nova ja abriu; esta aqui fecha.
+                        // A versao nova ja abriu; esta antiga fecha de verdade
+                        // (processo inteiro, nao so a janela), para nao ficar
+                        // duas versoes abertas. A nova apaga o arquivo antigo
+                        // ao abrir (LimparRestos), deixando um ZIMPlay.exe so.
                         Close();
+                        Application.Exit();
+                        Environment.Exit(0);
                     });
                 }
                 catch (Exception ex)

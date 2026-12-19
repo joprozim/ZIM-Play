@@ -6,7 +6,7 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** A versão 5.1.0 traz aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine), além do visual refeito pra caber em qualquer tela e erros traduzidos em português.
+> ⚠️ **Em desenvolvimento.** A versão 5.1.1 arruma a limpeza depois de atualizar (um arquivo só, versão antiga fecha e é apagada) e o erro 404 das versões antigas. A 5.1.0 trouxe aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine), além do visual refeito pra caber em qualquer tela e erros traduzidos em português.
 > O login oficial com conta Microsoft está pronto no código, mas aguarda a aprovação da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
