@@ -6,8 +6,8 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** A etapa 1 já abre o jogo em modo de teste offline.
-> O login oficial com conta Microsoft chega na etapa 2 — sua senha nunca vai passar pelo launcher.
+> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas: conta e instancias, mods e FPS, visual e extras.
+> O login oficial com conta Microsoft esta pronto no codigo, mas aguarda a aprovacao da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
 
@@ -42,7 +42,7 @@ Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou 
 | 1 | Coração leve: abrir o jogo, Java automático, versões leves, JOGAR gigante | ✅ feita |
 | 2 | Login Microsoft oficial, várias contas, instâncias separadas, backup de mundo | ⏳ próxima |
 | 3 | Botão "deixar leve" (Fabric + Sodium), loja de mods, preset pro seu PC | ✅ feita |
-| 4 | Visual completo com a cara do ZIM OS, atualizador, extras | ⏳ |
+| 4 | Visual completo com a cara do ZIM OS, atualizador, extras | ✅ feita |
 
 ## Transparência
 

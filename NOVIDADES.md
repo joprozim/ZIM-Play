@@ -1,5 +1,15 @@
 # Novidades do ZIM Play
 
+## Etapa 4 — visual e extras
+- Cara do ZIM OS: escuro, verde, botao JOGAR gigante, tudo em portugues simples
+- Seu personagem na tela inicial (com conta Microsoft) e trocar a skin no launcher
+- Papel de fundo trocavel: sua imagem atras do launcher, encolhida sozinha para nao pesar
+- Sons leves opcionais, desligados por padrao
+- Atualizar so quando voce mandar: o botao Atualizar confere, explica muito bem o que chegou, as melhorias e os bugs arrumados, e so baixa se voce apertar sim
+- Tempo jogado em cada instancia, guardado so no seu PC
+- Exportar e importar instancia inteira em .zip
+- CurseForge: a loja deles exige uma chave propria de acesso, entao por enquanto o caminho honesto e baixar o mod la e usar "Colocar um mod baixado na mao". A loja do Modrinth ja funciona dentro do launcher
+
 ## Etapa 3 — mods e FPS
 - Botao "Deixar leve": um clique monta Fabric + Sodium + Lithium + FerriteCore na 1.16.5, tudo de fonte oficial (Fabric e Modrinth), com conferencia de arquivo
 - Preset pronto pro seu PC: graficos ajustados para PC fraco (ver 6 pedacos longe, grafico rapido, sem nuvem)

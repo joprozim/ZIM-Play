@@ -23,7 +23,7 @@ namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "3.0.0";
+        public const string VersaoLauncher = "4.0.0";
         [STAThread]
         static void Main()
         {
@@ -2131,14 +2131,142 @@ namespace ZimPlay
                     try { Process.Start("https://optifine.net/downloads"); } catch { }
             }
         }
-        void Visual() { EtapaSeguinte("Visual, papel de fundo e sons"); }
-        void Atualizar() { EtapaSeguinte("Atualizar so quando voce mandar"); }
-        void EtapaSeguinte(string nome)
+        // ----- etapa 4: visual e extras -----
+        void Visual()
         {
-            MessageBox.Show(nome + " chega na proxima parte desta leva de atualizacoes.\n" +
-                "A etapa 2 (conta e instancias) e o que esta pronto agora.",
-                "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            SomClique();
+            List<string> opcoes = new List<string> {
+                "Trocar o papel de fundo (sua imagem atras do launcher)",
+                "Tirar o papel de fundo",
+                config.Sons ? "Desligar os sons leves" : "Ligar os sons leves (clique)",
+                "Ver a cara do ZIM OS: escuro, verde e simples (ja esta assim)"
+            };
+            int escolha = EscolherDaLista("Visual", "Do seu jeito, sem pesar:", opcoes);
+            if (escolha == 0)
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog {
+                    Title = "Escolha uma imagem para o fundo",
+                    Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp" })
+                {
+                    if (dlg.ShowDialog() != DialogResult.OK) return;
+                    try
+                    {
+                        // Encolhe a foto sozinho para nao pesar na memoria nem no disco
+                        using (Bitmap original = new Bitmap(dlg.FileName))
+                        {
+                            int largura = Math.Min(920, original.Width);
+                            int altura = (int)(original.Height * (largura / (double)original.Width));
+                            using (Bitmap pequena = new Bitmap(original, largura, altura))
+                            {
+                                string destino = Path.Combine(raiz, "papel-de-fundo.jpg");
+                                pequena.Save(destino, System.Drawing.Imaging.ImageFormat.Jpeg);
+                                config.PapelDeFundo = destino;
+                            }
+                        }
+                        SalvarConfig();
+                        AplicarPapelDeFundo();
+                        Avisar("Papel de fundo trocado, ja encolhido para nao pesar.", -1);
+                    }
+                    catch (Exception ex) { Erro("Nao consegui usar essa imagem.", ex); }
+                }
+            }
+            else if (escolha == 1)
+            {
+                config.PapelDeFundo = "";
+                SalvarConfig();
+                AplicarPapelDeFundo();
+            }
+            else if (escolha == 2)
+            {
+                config.Sons = !config.Sons;
+                SalvarConfig();
+                SomClique();
+                Avisar(config.Sons ? "Sons leves ligados." : "Sons desligados.", -1);
+            }
+            else if (escolha == 3)
+            {
+                MessageBox.Show("O ZIM Play usa a mesma cara do ZIM OS: fundo escuro, verde vivo, " +
+                    "botao JOGAR gigante e tudo em portugues simples.\n" +
+                    "Sem navegador embutido, sem anuncio, sem rastreio.",
+                    "Visual", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
-        void AplicarPapelDeFundo() { }
+
+        void AplicarPapelDeFundo()
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(config.PapelDeFundo) && File.Exists(config.PapelDeFundo))
+                {
+                    fundo.BackgroundImage = Image.FromFile(config.PapelDeFundo);
+                    fundo.BackgroundImageLayout = ImageLayout.Stretch;
+                }
+                else
+                {
+                    fundo.BackgroundImage = null;
+                    fundo.BackColor = FundoEscuro;
+                }
+            }
+            catch
+            {
+                fundo.BackgroundImage = null;
+                fundo.BackColor = FundoEscuro;
+            }
+        }
+
+        void Atualizar()
+        {
+            SomClique();
+            Avisar("Conferindo se tem versao nova (so porque voce pediu)...", 10);
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    string novidades = Rede.BaixarTexto(
+                        "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md");
+                    string versaoNova = null;
+                    foreach (string linha in novidades.Split('\n'))
+                    {
+                        string l = linha.Trim();
+                        if (l.StartsWith("## Etapa 4")) versaoNova = "4.0.0";
+                        else if (l.StartsWith("## Etapa 3") && versaoNova == null) versaoNova = "3.0.0";
+                        else if (l.StartsWith("## Etapa 2") && versaoNova == null) versaoNova = "2.0.0";
+                        if (versaoNova != null) break;
+                    }
+                    bool temNova = versaoNova != null &&
+                        string.Compare(versaoNova, Program.VersaoLauncher, StringComparison.Ordinal) > 0;
+                    BeginInvoke((MethodInvoker)delegate {
+                        if (!temNova)
+                        {
+                            Avisar("Voce ja esta na versao mais nova (" + Program.VersaoLauncher + ").", 100);
+                            MessageBox.Show("Voce ja esta na versao mais nova do ZIM Play: " +
+                                Program.VersaoLauncher + ".\nNada para atualizar.",
+                                "Atualizar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            return;
+                        }
+                        // Regra do Noob: explicar muito bem o que chegou ANTES de atualizar
+                        string trecho = novidades.Length > 1800 ? novidades.Substring(0, 1800) : novidades;
+                        DialogResult r = MessageBox.Show(
+                            "Chegou uma atualizacao do ZIM Play: versao " + versaoNova +
+                            " (a sua e " + Program.VersaoLauncher + ").\n\n" +
+                            "O que chegou, as melhorias e os problemas arrumados:\n\n" + trecho +
+                            "\n\nQuer baixar agora? Vou abrir a pagina oficial no GitHub. " +
+                            "Nada e baixado sozinho e seus mundos nao sao apagados.",
+                            "Atualizacao do ZIM Play", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                        if (r == DialogResult.Yes)
+                            try { Process.Start("https://github.com/joprozim/ZIM-Play/actions"); } catch { }
+                        Avisar("Atualizacao explicada. Voce decide quando baixar.", -1);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate {
+                        Avisar("Nao consegui conferir a atualizacao: " + ex.Message, -1);
+                        Erro("Nao consegui conferir se tem atualizacao.", ex);
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
     }
 }
