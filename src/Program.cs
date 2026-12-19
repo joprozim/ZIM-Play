@@ -133,7 +133,7 @@ namespace ZimPlay
             string jogador = nome.Text.Trim();
             if (jogador.Length == 0) jogador = "Jogador";
             jogar.Enabled = false;
-            Thread th = new Thread(delegate {
+            Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
                     Motor motor = new Motor(raiz, Avisar);
