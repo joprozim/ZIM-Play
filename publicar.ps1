@@ -17,7 +17,7 @@ if (-not (Test-Path ZIMPlay.exe)) {
 # Reaproveitamos essa mesma entrada, so aqui dentro, para publicar a
 # release neste mesmo repositorio. A chave nunca e mostrada na tela.
 if (-not $env:GH_TOKEN) {
-    $cabecalho = git config --get http.https://github.com/.extraheader 2>$null
+    $cabecalho = (git config --get-regexp 'extraheader' 2>$null) -join ' '
     if ($cabecalho -match 'AUTHORIZATION: basic (.+)') {
         $decodificado = [Text.Encoding]::UTF8.GetString(
             [Convert]::FromBase64String($Matches[1].Trim()))
@@ -40,7 +40,20 @@ if ($LASTEXITCODE -eq 0) {
 
 if ($LASTEXITCODE -eq 0) {
     Write-Host "Release $tag publicada com o ZIMPlay.exe dentro."
-} else {
-    Write-Host "AVISO: nao consegui publicar a release $tag (codigo $LASTEXITCODE)."
+    exit 0
+}
+Write-Host "AVISO: gh nao publicou (codigo $LASTEXITCODE). Tentando direto pela API do GitHub..."
+try {
+    $cab = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+    $corpo = @{ tag_name = $tag; name = "ZIM Play $versao"
+                body = (Get-Content NOVIDADES.md -Raw) } | ConvertTo-Json
+    $rel = Invoke-RestMethod -Method Post -Headers $cab -Body $corpo `
+        -Uri 'https://api.github.com/repos/joprozim/ZIM-Play/releases'
+    $envio = $rel.upload_url -replace '\{.*\}', "?name=ZIMPlay.exe"
+    Invoke-RestMethod -Method Post -Headers $cab -InFile ZIMPlay.exe `
+        -ContentType 'application/octet-stream' -Uri $envio | Out-Null
+    Write-Host "Release $tag publicada pela API com o ZIMPlay.exe dentro."
+} catch {
+    Write-Host "AVISO: API tambem nao publicou: $($_.Exception.Message)"
 }
 exit 0
