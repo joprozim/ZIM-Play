@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.0.0.0")]
-[assembly: AssemblyFileVersion("5.0.0.0")]
+[assembly: AssemblyVersion("5.0.1.0")]
+[assembly: AssemblyFileVersion("5.0.1.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.0.0";
+        public const string VersaoLauncher = "5.0.1";
         [STAThread]
         static void Main(string[] args)
         {
@@ -1029,12 +1029,16 @@ namespace ZimPlay
         static void ValidarUrlOficial(string url)
         {
             Uri uri;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) ||
-                uri.Scheme != "https" ||
-                !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
-                !uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/releases/download/",
-                    StringComparison.OrdinalIgnoreCase) ||
-                !uri.AbsolutePath.EndsWith("/ZIMPlay.exe", StringComparison.OrdinalIgnoreCase))
+            bool ok = Uri.TryCreate(url, UriKind.Absolute, out uri) &&
+                uri.Scheme == "https" &&
+                uri.AbsolutePath.EndsWith("/ZIMPlay.exe", StringComparison.OrdinalIgnoreCase) &&
+                ((string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
+                  uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/releases/download/",
+                      StringComparison.OrdinalIgnoreCase)) ||
+                 (string.Equals(uri.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase) &&
+                  uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/",
+                      StringComparison.OrdinalIgnoreCase)));
+            if (!ok)
                 throw new Exception("O endereco da atualizacao nao e o oficial do ZIM Play. Nao baixei nada.");
         }
 

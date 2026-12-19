@@ -6,7 +6,7 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas, e a versao 5.0.0 traz a tela inicial refeita, bonita de verdade, e detecta atualizacao nova sozinha ao abrir.
+> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas, e a versao 5.0.1 traz a tela inicial refeita, bonita de verdade, e detecta atualizacao nova sozinha ao abrir.
 > O login oficial com conta Microsoft esta pronto no codigo, mas aguarda a aprovacao da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
@@ -45,6 +45,7 @@ Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou 
 | 4 | Visual completo com a cara do ZIM OS, atualizador, extras | ✅ feita |
 | 4.1.0 | Detecta atualizacao nova sozinho, explica o que chegou e atualiza com um clique | ✅ feita |
 | 5.0.0 | Visual novo: barra lateral, personagem em destaque, cartoes e fundo desenhado | ✅ feita |
+| 5.0.1 | Publicacao da versao nova automatica de verdade: atualizador baixa e troca sozinho | ✅ feita |
 
 ## Transparência
 

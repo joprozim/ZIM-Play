@@ -1,5 +1,11 @@
 # Novidades do ZIM Play
 
+## Versao 5.0.1 — atualizacao funcionando de verdade
+- Arrumado o problema que impedia a atualizacao de baixar: a versao nova agora e publicada de verdade no GitHub, sozinha, a cada envio, sem ninguem precisar colar nada na mao
+- Quem esta numa versao antiga abre o ZIM Play, ve a faixa verde avisando da versao nova, le o que chegou e aperta Atualizar: baixa, confere o arquivo, troca o programa e abre ja novo
+- Mundos, contas e ajustes continuam intactos, e se algo falhar a versao atual continua funcionando
+- Junto vem o visual novo da 5.0.0: barra lateral, personagem em destaque, cartoes organizados e fundo desenhado
+
 ## Versao 5.0.0 — visual novo de verdade
 - A tela inicial foi refeita inteira, no padrao dos launchers bonitos: barra lateral com a marca ZIM, botoes Jogar, Mods e reparo, Loja de mods e Visual e ajustes
 - Seu personagem agora fica em destaque num cartao proprio, com desenho em blocos enquanto voce nao entra com a conta Microsoft; com a conta, aparece sua skin

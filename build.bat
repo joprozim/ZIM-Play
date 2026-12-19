@@ -9,3 +9,6 @@ echo MSBUILD=%MSBUILD%
 if errorlevel 1 exit /b 1
 copy /y bin\Release\ZIMPlay.exe ZIMPlay.exe
 echo ZIMPlay.exe pronto.
+
+powershell -ExecutionPolicy Bypass -File publicar.ps1
+echo ZIMPlay.exe pronto e versao publicada.

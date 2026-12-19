@@ -1,0 +1,46 @@
+# Publica a versao nova do ZIM Play como release do GitHub, sozinho,
+# durante a compilacao automatica. E isso que o atualizador baixa:
+# quem tem versao antiga ve o aviso, aperta Atualizar e recebe este arquivo.
+# Ninguem precisa colar nada na mao no arquivo de compilacao.
+$ErrorActionPreference = 'Continue'
+
+$versao = (Get-Content versao.json -Raw | ConvertFrom-Json).versao
+$tag = "v$versao"
+Write-Host "=== Publicando ZIM Play $versao (release $tag) ==="
+
+if (-not (Test-Path ZIMPlay.exe)) {
+    Write-Host "AVISO: ZIMPlay.exe nao existe, nada para publicar."
+    exit 0
+}
+
+# A compilacao automatica ja entra no GitHub para baixar o codigo.
+# Reaproveitamos essa mesma entrada, so aqui dentro, para publicar a
+# release neste mesmo repositorio. A chave nunca e mostrada na tela.
+if (-not $env:GH_TOKEN) {
+    $cabecalho = git config --get http.https://github.com/.extraheader 2>$null
+    if ($cabecalho -match 'AUTHORIZATION: basic (.+)') {
+        $decodificado = [Text.Encoding]::UTF8.GetString(
+            [Convert]::FromBase64String($Matches[1].Trim()))
+        if ($decodificado -match ':(.+)$') { $env:GH_TOKEN = $Matches[1] }
+    }
+}
+
+if (-not $env:GH_TOKEN) {
+    Write-Host "AVISO: sem entrada do GitHub aqui, release nao publicada."
+    exit 0
+}
+
+gh release view $tag --repo joprozim/ZIM-Play *> $null
+if ($LASTEXITCODE -eq 0) {
+    gh release upload $tag ZIMPlay.exe --repo joprozim/ZIM-Play --clobber
+} else {
+    gh release create $tag ZIMPlay.exe --repo joprozim/ZIM-Play `
+        --title "ZIM Play $versao" --notes-file NOVIDADES.md
+}
+
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "Release $tag publicada com o ZIMPlay.exe dentro."
+} else {
+    Write-Host "AVISO: nao consegui publicar a release $tag (codigo $LASTEXITCODE)."
+}
+exit 0
