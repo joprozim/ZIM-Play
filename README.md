@@ -6,7 +6,7 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas: conta e instancias, mods e FPS, visual e extras.
+> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas, e a versao 4.1.0 detecta atualizacao nova sozinha ao abrir.
 > O login oficial com conta Microsoft esta pronto no codigo, mas aguarda a aprovacao da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
@@ -43,9 +43,29 @@ Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou 
 | 2 | Login Microsoft oficial, várias contas, instâncias separadas, backup de mundo | ⏳ próxima |
 | 3 | Botão "deixar leve" (Fabric + Sodium), loja de mods, preset pro seu PC | ✅ feita |
 | 4 | Visual completo com a cara do ZIM OS, atualizador, extras | ✅ feita |
+| 4.1.0 | Detecta atualizacao nova sozinho, explica o que chegou e atualiza com um clique | ✅ feita |
 
 ## Transparência
 
 Este projeto foi **criado com ajuda de inteligência artificial**, junto com o dono do projeto.
 Ele não é afiliado à Mojang nem à Microsoft. Minecraft é marca da Mojang/Microsoft.
 Você precisa de uma conta com o jogo comprado para jogar online — o ZIM Play não pula login de ninguém.
+
+## Como funciona a atualizacao
+
+Ao abrir, o ZIM Play confere o arquivo `versao.json` deste repositorio e compara
+com a versao dele. Se tiver versao nova, aparece uma faixa verde na tela com
+**Atualizar** e **Depois**. Antes de baixar, ele mostra a secao da versao nova
+do `NOVIDADES.md` explicando o que chegou. So depois do seu sim ele baixa o
+`ZIMPlay.exe` da release oficial, confere o arquivo e troca o programa,
+sem apagar mundos, contas nem ajustes. Nada e baixado sozinho.
+
+### Publicando uma versao nova (para quem mantem o projeto)
+
+1. Suba o numero em `Program.VersaoLauncher`, nos atributos de versao do
+   `src/Program.cs` e no `versao.json` (os tres iguais).
+2. Escreva a secao `## Versao X.Y.Z — ...` no topo do `NOVIDADES.md`,
+   explicando muito bem o que chegou, as melhorias e os bugs arrumados.
+3. Envie para o GitHub. A compilacao automatica compila e publica a release
+   `vX.Y.Z` com o `ZIMPlay.exe` dentro.
+4. Quem ja tem o ZIM Play ve o aviso na proxima vez que abrir.

@@ -16,17 +16,30 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Reflection;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("ZIM Play")]
+[assembly: AssemblyProduct("ZIM Play")]
+[assembly: AssemblyVersion("4.1.0.0")]
+[assembly: AssemblyFileVersion("4.1.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "4.0.0";
+        public const string VersaoLauncher = "4.1.0";
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            // Teste escondido da comparacao de versoes (nao abre janela):
+            // ZIMPlay.exe --comparar-versao 4.0.0 4.1.0  -> imprime -1
+            if (args != null && args.Length == 3 && args[0] == "--comparar-versao")
+            {
+                Console.WriteLine(Atualizador.CompararVersoes(args[1], args[2]));
+                return;
+            }
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2 (Windows 7)
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -164,6 +177,25 @@ namespace ZimPlay
             using (FileStream fs = File.OpenRead(caminho))
             using (SHA1 sha = SHA1.Create())
                 return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+        public static string Sha256(string caminho)
+        {
+            using (FileStream fs = File.OpenRead(caminho))
+            using (SHA256 sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+        // Leitura leve com prazo: conferir atualizacao nunca trava a abertura.
+        public static string BaixarTextoComPrazo(string url, int prazoMs)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.UserAgent = "ZIMPlay/" + Program.VersaoLauncher;
+            req.Accept = "application/json, text/plain";
+            req.Timeout = prazoMs;
+            req.ReadWriteTimeout = prazoMs;
+            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+            using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                return sr.ReadToEnd();
         }
     }
 
@@ -928,6 +960,181 @@ namespace ZimPlay
         }
     }
 
+    // ---------- atualizacao do proprio ZIM Play ----------
+    // Detecta sozinho ao abrir, mas NUNCA baixa sozinho: a pessoa le o que
+    // chegou e aperta Atualizar. Fonte unica: o GitHub oficial do projeto.
+    class InfoAtualizacao
+    {
+        public string Versao;
+        public string UrlArquivo;
+        public string Sha256;
+        public string Novidades;
+    }
+
+    static class Atualizador
+    {
+        const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versao.json";
+        const string UrlNovidades = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md";
+
+        // Compara 4.1.0 com 4.0.9 do jeito certo (numero por numero).
+        // Devolve -1 se a primeira e mais velha, 0 se igual, 1 se mais nova.
+        public static int CompararVersoes(string a, string b)
+        {
+            int[] pa = Partes(a), pb = Partes(b);
+            for (int i = 0; i < Math.Max(pa.Length, pb.Length); i++)
+            {
+                int va = i < pa.Length ? pa[i] : 0;
+                int vb = i < pb.Length ? pb[i] : 0;
+                if (va != vb) return va < vb ? -1 : 1;
+            }
+            return 0;
+        }
+        static int[] Partes(string versao)
+        {
+            if (string.IsNullOrEmpty(versao)) return new int[0];
+            string limpa = versao.Trim().TrimStart('v', 'V');
+            int corte = limpa.IndexOfAny(new char[] { '-', '+', ' ' });
+            if (corte >= 0) limpa = limpa.Substring(0, corte);
+            string[] pedacos = limpa.Split('.');
+            int[] numeros = new int[pedacos.Length];
+            for (int i = 0; i < pedacos.Length; i++)
+            {
+                int n;
+                numeros[i] = int.TryParse(pedacos[i], out n) ? n : 0;
+            }
+            return numeros;
+        }
+
+        // Devolve null quando ja esta na mais nova. Erro de rede vira excecao
+        // para quem chamou decidir: na abertura, silencio; no botao, aviso.
+        public static InfoAtualizacao Conferir()
+        {
+            string texto = Rede.BaixarTextoComPrazo(
+                UrlVersao + "?t=" + DateTime.UtcNow.Ticks, 8000);
+            Dictionary<string, object> dados = J.Ler(texto);
+            InfoAtualizacao info = new InfoAtualizacao();
+            info.Versao = J.Txt(dados, "versao");
+            info.UrlArquivo = J.Txt(dados, "arquivo_url");
+            info.Sha256 = J.Txt(dados, "sha256");
+            if (string.IsNullOrEmpty(info.Versao) || string.IsNullOrEmpty(info.UrlArquivo))
+                throw new Exception("O registro de versao do GitHub veio incompleto.");
+            if (CompararVersoes(info.Versao, Program.VersaoLauncher) <= 0)
+                return null;
+            ValidarUrlOficial(info.UrlArquivo);
+            info.Novidades = LerNovidadesDaVersao(info.Versao);
+            return info;
+        }
+
+        static void ValidarUrlOficial(string url)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) ||
+                uri.Scheme != "https" ||
+                !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+                !uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/releases/download/",
+                    StringComparison.OrdinalIgnoreCase) ||
+                !uri.AbsolutePath.EndsWith("/ZIMPlay.exe", StringComparison.OrdinalIgnoreCase))
+                throw new Exception("O endereco da atualizacao nao e o oficial do ZIM Play. Nao baixei nada.");
+        }
+
+        // Pega so a secao da versao nova no NOVIDADES.md, para explicar bem.
+        static string LerNovidadesDaVersao(string versao)
+        {
+            try
+            {
+                string texto = Rede.BaixarTextoComPrazo(
+                    UrlNovidades + "?t=" + DateTime.UtcNow.Ticks, 8000);
+                string[] linhas = texto.Replace("\r\n", "\n").Split('\n');
+                StringBuilder secao = new StringBuilder();
+                bool dentro = false;
+                foreach (string linha in linhas)
+                {
+                    if (linha.StartsWith("## "))
+                    {
+                        if (dentro) break;
+                        dentro = linha.IndexOf(versao, StringComparison.Ordinal) >= 0;
+                        if (dentro) continue;
+                    }
+                    if (dentro) secao.AppendLine(linha.TrimStart('-', ' '));
+                }
+                string resultado = secao.ToString().Trim();
+                if (resultado.Length > 0) return resultado;
+            }
+            catch { }
+            return "Esta versao ainda nao tem a explicacao escrita no NOVIDADES.md.\n" +
+                   "Por seguranca, so atualize se voce confia e quer mesmo.";
+        }
+
+        // Baixa para arquivo temporario ao lado do programa, confere e troca.
+        // Mundos, contas e configuracoes ficam na pasta ZIMPlay-dados e nao
+        // sao tocados. Se algo falhar, a versao atual continua funcionando.
+        public static void BaixarETrocar(InfoAtualizacao info, Action<string, int> avisar)
+        {
+            ValidarUrlOficial(info.UrlArquivo);
+            string caminhoAtual = Application.ExecutablePath;
+            string pasta = Path.GetDirectoryName(caminhoAtual);
+            string temporario = Path.Combine(pasta, "ZIMPlay-novo.exe.baixando");
+            string reserva = Path.Combine(pasta, "ZIMPlay-antigo.exe");
+            try
+            {
+                if (File.Exists(temporario)) File.Delete(temporario);
+                using (WebClient wc = Rede.Novo())
+                {
+                    wc.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e)
+                    {
+                        avisar("Baixando a atualizacao " + info.Versao + "... " +
+                               e.ProgressPercentage + "%", e.ProgressPercentage);
+                    };
+                    wc.DownloadFile(info.UrlArquivo, temporario);
+                }
+                avisar("Conferindo o arquivo baixado...", 95);
+                ConferirArquivoNovo(temporario, info);
+
+                // Troca segura: o Windows deixa renomear o programa aberto.
+                if (File.Exists(reserva)) File.Delete(reserva);
+                File.Move(caminhoAtual, reserva);
+                try
+                {
+                    File.Move(temporario, caminhoAtual);
+                }
+                catch
+                {
+                    // Volta atras: a versao atual nao pode sumir.
+                    try { File.Move(reserva, caminhoAtual); } catch { }
+                    throw;
+                }
+                avisar("Atualizacao pronta. Abrindo a versao " + info.Versao + "...", 100);
+                Process.Start(caminhoAtual);
+            }
+            catch
+            {
+                try { if (File.Exists(temporario)) File.Delete(temporario); } catch { }
+                throw;
+            }
+        }
+
+        static void ConferirArquivoNovo(string caminho, InfoAtualizacao info)
+        {
+            FileInfo arquivo = new FileInfo(caminho);
+            if (!arquivo.Exists || arquivo.Length < 10000)
+                throw new Exception("O arquivo baixado veio pequeno demais. Nao troquei nada.");
+            using (FileStream fs = File.OpenRead(caminho))
+            {
+                if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
+                    throw new Exception("O arquivo baixado nao e um programa do Windows. Nao troquei nada.");
+            }
+            if (!string.IsNullOrEmpty(info.Sha256) &&
+                !string.Equals(Rede.Sha256(caminho), info.Sha256.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+                throw new Exception("A conferencia do arquivo nao bateu. Nao troquei nada.");
+            string versaoArquivo = FileVersionInfo.GetVersionInfo(caminho).FileVersion;
+            if (string.IsNullOrEmpty(versaoArquivo) ||
+                CompararVersoes(versaoArquivo, info.Versao) != 0)
+                throw new Exception("O programa baixado diz ser a versao " +
+                    (versaoArquivo ?? "?") + ", nao a " + info.Versao + ". Nao troquei nada.");
+        }
+    }
+
     class Janela : Form
     {
         ComboBox comboConta, comboInstancia, comboVersao;
@@ -938,6 +1145,11 @@ namespace ZimPlay
         CheckBox fecharAoAbrir, snapshots;
         PictureBox fotoSkin;
         Panel fundo;
+        Panel faixaAtualizacao;
+        Label textoAtualizacao;
+        Button botaoAtualizar;
+        InfoAtualizacao atualizacaoDisponivel;
+        bool conferindoAtualizacao;
         string raiz;
         Config config;
         string caminhoConfig;
@@ -964,12 +1176,12 @@ namespace ZimPlay
             config = CarregarConfig();
 
             Text = "ZIM Play " + Program.VersaoLauncher;
-            Width = 920; Height = 680;
+            Width = 920; Height = 730;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = FundoEscuro;
             ForeColor = Color.White;
             Font = new Font("Segoe UI", 11F);
-            MinimumSize = new Size(820, 600);
+            MinimumSize = new Size(820, 650);
 
             fundo = new Panel { Dock = DockStyle.Fill, BackColor = FundoEscuro };
             Controls.Add(fundo);
@@ -1043,11 +1255,45 @@ namespace ZimPlay
             Botao("Loja de mods", 210, 540, 150, delegate { LojaMods(); });
             Botao("Mods e reparo", 370, 540, 150, delegate { ModsEReparo(); });
             Botao("Visual", 530, 540, 110, delegate { Visual(); });
-            Botao("Atualizar", 650, 540, 130, delegate { Atualizar(); });
+            botaoAtualizar = Botao("Atualizar", 650, 540, 130, delegate { Atualizar(); });
+
+            // Faixa de atualizacao: aparece sozinha quando tem versao nova.
+            faixaAtualizacao = new Panel {
+                Left = 30, Top = 582, Width = 830, Height = 42,
+                BackColor = Color.FromArgb(8, 74, 54), Visible = false
+            };
+            textoAtualizacao = new Label {
+                Left = 14, Top = 10, Width = 520, AutoSize = false, Height = 24,
+                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                ForeColor = Color.White, BackColor = Color.Transparent
+            };
+            faixaAtualizacao.Controls.Add(textoAtualizacao);
+            Button atualizarAgora = new Button {
+                Text = "Atualizar", Left = 548, Top = 5, Width = 140, Height = 32,
+                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                BackColor = Verde, ForeColor = Color.FromArgb(6, 32, 24),
+                FlatStyle = FlatStyle.Flat
+            };
+            atualizarAgora.FlatAppearance.BorderSize = 0;
+            atualizarAgora.Click += delegate { MostrarExplicacaoAtualizacao(); };
+            faixaAtualizacao.Controls.Add(atualizarAgora);
+            Button deixarDepois = new Button {
+                Text = "Depois", Left = 698, Top = 5, Width = 118, Height = 32,
+                Font = new Font("Segoe UI", 11F),
+                BackColor = Color.FromArgb(20, 42, 66), ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            deixarDepois.FlatAppearance.BorderColor = Verde;
+            deixarDepois.Click += delegate {
+                faixaAtualizacao.Visible = false;
+                Avisar("Tudo bem. A atualizacao fica esperando no botao Atualizar.", -1);
+            };
+            faixaAtualizacao.Controls.Add(deixarDepois);
+            fundo.Controls.Add(faixaAtualizacao);
 
             fecharAoAbrir = new CheckBox {
                 Text = "Fechar o ZIM Play quando o jogo abrir (libera memoria)",
-                Left = 30, Top = 584, Width = 520, Checked = config.FecharAoAbrir,
+                Left = 30, Top = 632, Width = 520, Checked = config.FecharAoAbrir,
                 ForeColor = Color.White
             };
             fecharAoAbrir.CheckedChanged += delegate {
@@ -1055,10 +1301,10 @@ namespace ZimPlay
             };
             fundo.Controls.Add(fecharAoAbrir);
 
-            barra = new ProgressBar { Left = 30, Top = 612, Width = 830, Height = 20, Minimum = 0, Maximum = 100 };
+            barra = new ProgressBar { Left = 30, Top = 660, Width = 830, Height = 20, Minimum = 0, Maximum = 100 };
             fundo.Controls.Add(barra);
-            status = Rotulo("Pronto. Escolha a conta, a instancia e aperte JOGAR.", 30, 638, 10, false, TextoFraco);
-            ram = Rotulo("", 600, 638, 9, false, TextoFraco);
+            status = Rotulo("Pronto. Escolha a conta, a instancia e aperte JOGAR.", 30, 686, 10, false, TextoFraco);
+            ram = Rotulo("", 600, 686, 9, false, TextoFraco);
 
             RecarregarCombos();
             AplicarPapelDeFundo();
@@ -1067,6 +1313,9 @@ namespace ZimPlay
             t.Tick += delegate { AtualizarRam(); };
             t.Start();
             if (config.MostrarSnapshots) CarregarVersoesDaMojang();
+            // Detecta atualizacao sozinho, em segundo plano e sem travar:
+            // se nao tiver internet ou versao nova, ninguem ve nada.
+            Shown += delegate { ConferirAtualizacao(false); };
         }
 
         // ----- pecinhas da tela -----
@@ -2217,51 +2466,164 @@ namespace ZimPlay
         void Atualizar()
         {
             SomClique();
-            Avisar("Conferindo se tem versao nova (so porque voce pediu)...", 10);
+            if (atualizacaoDisponivel != null)
+            {
+                MostrarExplicacaoAtualizacao();
+                return;
+            }
+            ConferirAtualizacao(true);
+        }
+
+        // manual=true: a pessoa apertou o botao, entao merece resposta.
+        // manual=false: conferencia da abertura, silenciosa se der errado.
+        void ConferirAtualizacao(bool manual)
+        {
+            if (conferindoAtualizacao) return;
+            conferindoAtualizacao = true;
+            if (manual) Avisar("Conferindo se tem atualizacao nova...", 10);
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
-                    string novidades = Rede.BaixarTexto(
-                        "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md");
-                    string versaoNova = null;
-                    foreach (string linha in novidades.Split('\n'))
-                    {
-                        string l = linha.Trim();
-                        if (l.StartsWith("## Etapa 4")) versaoNova = "4.0.0";
-                        else if (l.StartsWith("## Etapa 3") && versaoNova == null) versaoNova = "3.0.0";
-                        else if (l.StartsWith("## Etapa 2") && versaoNova == null) versaoNova = "2.0.0";
-                        if (versaoNova != null) break;
-                    }
-                    bool temNova = versaoNova != null &&
-                        string.Compare(versaoNova, Program.VersaoLauncher, StringComparison.Ordinal) > 0;
+                    InfoAtualizacao info = Atualizador.Conferir();
                     BeginInvoke((MethodInvoker)delegate {
-                        if (!temNova)
+                        conferindoAtualizacao = false;
+                        if (info == null)
                         {
-                            Avisar("Voce ja esta na versao mais nova (" + Program.VersaoLauncher + ").", 100);
-                            MessageBox.Show("Voce ja esta na versao mais nova do ZIM Play: " +
-                                Program.VersaoLauncher + ".\nNada para atualizar.",
-                                "Atualizar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            if (manual)
+                            {
+                                Avisar("Voce ja esta na versao mais nova (" +
+                                    Program.VersaoLauncher + ").", 100);
+                                MessageBox.Show("Voce ja esta na versao mais nova do ZIM Play: " +
+                                    Program.VersaoLauncher + ".\nNada para atualizar.",
+                                    "Atualizar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
                             return;
                         }
-                        // Regra do Noob: explicar muito bem o que chegou ANTES de atualizar
-                        string trecho = novidades.Length > 1800 ? novidades.Substring(0, 1800) : novidades;
-                        DialogResult r = MessageBox.Show(
-                            "Chegou uma atualizacao do ZIM Play: versao " + versaoNova +
-                            " (a sua e " + Program.VersaoLauncher + ").\n\n" +
-                            "O que chegou, as melhorias e os problemas arrumados:\n\n" + trecho +
-                            "\n\nQuer baixar agora? Vou abrir a pagina oficial no GitHub. " +
-                            "Nada e baixado sozinho e seus mundos nao sao apagados.",
-                            "Atualizacao do ZIM Play", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                        if (r == DialogResult.Yes)
-                            try { Process.Start("https://github.com/joprozim/ZIM-Play/actions"); } catch { }
-                        Avisar("Atualizacao explicada. Voce decide quando baixar.", -1);
+                        atualizacaoDisponivel = info;
+                        textoAtualizacao.Text = "Tem atualizacao nova do ZIM Play: " + info.Versao +
+                            "  (a sua e " + Program.VersaoLauncher + ")";
+                        faixaAtualizacao.Visible = true;
+                        faixaAtualizacao.BringToFront();
+                        botaoAtualizar.Text = "Atualizar (nova!)";
+                        botaoAtualizar.BackColor = Verde;
+                        botaoAtualizar.ForeColor = Color.FromArgb(6, 32, 24);
+                        Avisar("Tem atualizacao nova: " + info.Versao +
+                            ". Aperte Atualizar para ver o que chegou.", -1);
+                        if (manual) MostrarExplicacaoAtualizacao();
                     });
                 }
                 catch (Exception ex)
                 {
                     BeginInvoke((MethodInvoker)delegate {
-                        Avisar("Nao consegui conferir a atualizacao: " + ex.Message, -1);
-                        Erro("Nao consegui conferir se tem atualizacao.", ex);
+                        conferindoAtualizacao = false;
+                        if (manual)
+                        {
+                            Avisar("Nao consegui conferir a atualizacao.", -1);
+                            Erro("Nao consegui conferir se tem atualizacao. " +
+                                "Confira sua internet e tente de novo.", ex);
+                        }
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        // Regra do Noob: explicar muito bem o que chegou ANTES de baixar.
+        void MostrarExplicacaoAtualizacao()
+        {
+            InfoAtualizacao info = atualizacaoDisponivel;
+            if (info == null) { ConferirAtualizacao(true); return; }
+            using (Form janela = new Form())
+            {
+                janela.Text = "Atualizacao do ZIM Play";
+                janela.Width = 640; janela.Height = 520;
+                janela.StartPosition = FormStartPosition.CenterParent;
+                janela.BackColor = FundoEscuro;
+                janela.ForeColor = Color.White;
+                janela.Font = new Font("Segoe UI", 11F);
+                janela.MinimizeBox = false; janela.MaximizeBox = false;
+
+                Label titulo = new Label {
+                    Text = "Tem atualizacao nova do ZIM Play!",
+                    Left = 24, Top = 18, AutoSize = true,
+                    Font = new Font("Segoe UI", 18F, FontStyle.Bold), ForeColor = Verde
+                };
+                janela.Controls.Add(titulo);
+                Label versoes = new Label {
+                    Text = "Versao nova: " + info.Versao + "     A sua: " + Program.VersaoLauncher,
+                    Left = 24, Top = 58, AutoSize = true, ForeColor = TextoFraco
+                };
+                janela.Controls.Add(versoes);
+                Label pergunta = new Label {
+                    Text = "O que chegou, as melhorias e os problemas arrumados:",
+                    Left = 24, Top = 88, AutoSize = true
+                };
+                janela.Controls.Add(pergunta);
+                TextBox texto = new TextBox {
+                    Left = 24, Top = 116, Width = 576, Height = 280,
+                    Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                    BackColor = Color.FromArgb(16, 28, 48), ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 11F),
+                    Text = info.Novidades.Replace("\n", "\r\n")
+                };
+                janela.Controls.Add(texto);
+                Label aviso = new Label {
+                    Text = "Nada e baixado sozinho. Seus mundos, contas e ajustes nao sao apagados.",
+                    Left = 24, Top = 406, AutoSize = true, ForeColor = TextoFraco
+                };
+                janela.Controls.Add(aviso);
+                Button sim = new Button {
+                    Text = "Atualizar agora", Left = 300, Top = 436, Width = 180, Height = 40,
+                    Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                    BackColor = Verde, ForeColor = Color.FromArgb(6, 32, 24),
+                    FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Yes
+                };
+                sim.FlatAppearance.BorderSize = 0;
+                janela.Controls.Add(sim);
+                Button depois = new Button {
+                    Text = "Depois", Left = 492, Top = 436, Width = 108, Height = 40,
+                    Font = new Font("Segoe UI", 11F),
+                    BackColor = Color.FromArgb(20, 42, 66), ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.No
+                };
+                depois.FlatAppearance.BorderColor = Verde;
+                janela.Controls.Add(depois);
+                janela.AcceptButton = sim;
+                janela.CancelButton = depois;
+
+                if (janela.ShowDialog(this) != DialogResult.Yes)
+                {
+                    Avisar("Tudo bem. A atualizacao fica esperando no botao Atualizar.", -1);
+                    return;
+                }
+            }
+            BaixarAtualizacao(info);
+        }
+
+        void BaixarAtualizacao(InfoAtualizacao info)
+        {
+            jogar.Enabled = false;
+            botaoAtualizar.Enabled = false;
+            Avisar("Baixando a atualizacao " + info.Versao + "...", 0);
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    Atualizador.BaixarETrocar(info, Avisar);
+                    BeginInvoke((MethodInvoker)delegate {
+                        // A versao nova ja abriu; esta aqui fecha.
+                        Close();
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate {
+                        jogar.Enabled = true;
+                        botaoAtualizar.Enabled = true;
+                        Avisar("A atualizacao nao deu certo. Voce continua na versao " +
+                            Program.VersaoLauncher + ".", -1);
+                        Erro("Nao consegui atualizar. A versao atual continua funcionando " +
+                            "e seus mundos nao foram apagados. Tente de novo depois.", ex);
                     });
                 }
             });

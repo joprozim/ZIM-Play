@@ -1,5 +1,14 @@
 # Novidades do ZIM Play
 
+## Versao 4.1.0 — atualizacao que avisa sozinha
+- O ZIM Play agora detecta sozinho, ao abrir, quando tem atualizacao nova no nosso GitHub
+- Aparece uma faixa verde na tela principal: "Tem atualizacao nova do ZIM Play", com botoes Atualizar e Depois
+- Antes de baixar, ele explica muito bem o que chegou, as melhorias e os problemas arrumados desta versao
+- Apertando Atualizar agora, ele baixa o programa novo da fonte oficial do nosso GitHub, confere o arquivo e troca sozinho, abrindo ja na versao nova
+- Nada e baixado sozinho sem voce apertar o botao, e seus mundos, contas e ajustes nao sao apagados
+- Se a atualizacao falhar, a versao atual continua funcionando e ele explica o motivo em portugues
+- O botao Atualizar continua existindo para conferir na hora quando voce quiser
+
 ## Etapa 4 — visual e extras
 - Cara do ZIM OS: escuro, verde, botao JOGAR gigante, tudo em portugues simples
 - Seu personagem na tela inicial (com conta Microsoft) e trocar a skin no launcher
