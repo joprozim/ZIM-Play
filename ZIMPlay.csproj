@@ -10,6 +10,7 @@
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <ApplicationIcon>assets\zimplay.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -31,6 +32,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\Program.cs" />
+    <EmbeddedResource Include="assets\zimplay.ico">
+      <LogicalName>zimplay.ico</LogicalName>
+    </EmbeddedResource>
+    <None Include="assets\zimplay.ico.b64" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -1,5 +1,12 @@
 # Novidades do ZIM Play
 
+## Versão 5.2.0 — logozinha, versão portátil e versão instalável
+- Agora o ZIM Play tem logozinha própria: o Z verde da marca aparece no arquivo, na barra de tarefas, no atalho e na janela do programa, em todos os tamanhos, do ícone pequeno até o grande
+- Duas versões para baixar, do jeito que você preferir: a PORTÁTIL (ZIMPlay-Portatil.zip) não instala nada, é descompactar e abrir, e os mundos e ajustes ficam na pasta do lado do programa, ótima para pendrive; a INSTALÁVEL (ZIMPlay-Instalador.exe) é um instalador bonito em português, sem pedir administrador, que cria atalho na área de trabalho e no menu Iniciar e deixa um desinstalador pronto
+- Na versão instalável, mundos, contas e ajustes ficam guardados na sua pasta de usuário, separados do programa: atualizar não apaga nada, e desinstalar também não, a não ser que você marque a opção de apagar tudo
+- As duas versões atualizam do mesmo jeito: faixa verde avisando, explicação do que chegou e um clique em Atualizar, sem apagar mundos, contas nem ajustes
+- O programa cresceu um pouquinho por causa do ícone e do capricho, e tudo bem: leve aqui é não travar e usar pouca memória, e ele continua abrindo rápido, mostrando quanta RAM usa e fechando quando o jogo abre
+
 ## Versão 5.1.1 — atualização limpa e versões antigas abrindo
 - Arrumado o resto da atualização: antes, ao atualizar, a versão antiga continuava aberta e sobravam dois arquivos na pasta (o ZIMPlay normal e o antigo). Agora a versão antiga fecha de verdade quando a nova abre, e a nova apaga sozinha o arquivo antigo e os temporários de download, deixando um ZIMPlay.exe só. Se o arquivo antigo ainda estiver em uso, ela tenta de novo por um minuto e, se precisar, limpa na próxima abertura. Mundos, contas e ajustes não são tocados
 - Arrumado o erro "arquivo não encontrado no servidor (erro 404)" ao jogar versões antigas como a 1.10.2: tem peça antiga do jogo que só existe como arquivo do Windows, sem o arquivo principal, e o ZIM Play tentava baixar esse arquivo principal que não existe. Agora ele baixa só o que a Mojang lista para cada versão. Conferido nas versões 1.10.2, 1.8.9, 1.12.2 e 1.16.5: todos os arquivos pedidos existem no servidor oficial

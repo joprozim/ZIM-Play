@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.1.1.0")]
-[assembly: AssemblyFileVersion("5.1.1.0")]
+[assembly: AssemblyVersion("5.2.0.0")]
+[assembly: AssemblyFileVersion("5.2.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.1.1";
+        public const string VersaoLauncher = "5.2.0";
         [STAThread]
         static void Main(string[] args)
         {
@@ -1664,6 +1664,25 @@ namespace ZimPlay
     }
 
     // ---------- pecas visuais do ZIM Play (desenhadas, sem imagens pesadas) ----------
+    // A logozinha do ZIM Play: icone embutido no programa, o mesmo do
+    // arquivo, da barra de tarefas, do atalho e da janela.
+    static class IconeZim
+    {
+        static Icon guardado;
+        public static Icon Obter()
+        {
+            if (guardado != null) return guardado;
+            try
+            {
+                Stream fluxo = Assembly.GetExecutingAssembly()
+                    .GetManifestResourceStream("zimplay.ico");
+                if (fluxo != null) guardado = new Icon(fluxo);
+            }
+            catch { }
+            return guardado;
+        }
+    }
+
     static class Tema
     {
         public static readonly Color Verde = Color.FromArgb(46, 230, 168);
@@ -1880,6 +1899,31 @@ namespace ZimPlay
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             raiz = Path.Combine(baseDir, "ZIMPlay-dados");
+            // Versao instalavel x portatil: se o instalador deixou a marca
+            // "zimplay-instalado.txt", os dados (mundos, contas, ajustes)
+            // ficam na pasta do usuario, separados do programa, e atualizar
+            // ou desinstalar nao apaga nada. Na portatil (marca
+            // "zimplay-portatil.txt" ou nenhuma marca), os dados ficam do
+            // lado do programa: levou a pasta, levou tudo.
+            try
+            {
+                if (File.Exists(Path.Combine(baseDir, "zimplay-instalado.txt")))
+                {
+                    string dadosUsuario = Path.Combine(
+                        Environment.GetFolderPath(
+                            Environment.SpecialFolder.ApplicationData),
+                        "ZIMPlay-dados");
+                    // Primeira abertura depois de instalar por cima de uma
+                    // pasta antiga: traz os dados que estavam do lado.
+                    if (!Directory.Exists(dadosUsuario) &&
+                        Directory.Exists(raiz))
+                    {
+                        try { Arquivos.CopiarPasta(raiz, dadosUsuario, null); } catch { }
+                    }
+                    raiz = dadosUsuario;
+                }
+            }
+            catch { }
             // Pasta de dados escolhida nas Configurações (vale ao reabrir)
             try
             {
@@ -1902,6 +1946,8 @@ namespace ZimPlay
             config = CarregarConfig();
 
             Text = "ZIM Play " + Program.VersaoLauncher;
+            Icon iconeZim = IconeZim.Obter();
+            if (iconeZim != null) Icon = iconeZim;
             ClientSize = new Size(1120, 720);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Tema.Fundo;

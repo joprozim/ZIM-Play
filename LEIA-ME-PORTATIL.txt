@@ -1,0 +1,15 @@
+ZIM Play - versao portatil
+==========================
+
+Nao precisa instalar nada.
+
+1. Descompacte esta pasta onde quiser: no PC, num pendrive, onde for.
+2. Abra o ZIMPlay.exe.
+3. Pronto: seus mundos, contas e ajustes ficam na pasta
+   "ZIMPlay-dados", do lado do programa. Levou a pasta, levou tudo.
+
+Quer atalho na area de trabalho e no menu Iniciar? Baixe a versao
+instalavel (ZIMPlay-Instalador.exe). As duas atualizam sozinhas pela
+faixa verde, sem apagar mundos, contas nem ajustes.
+
+Leve e bonito, feito para PC fraco. Windows 7, 8, 10 e 11.

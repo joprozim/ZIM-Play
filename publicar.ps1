@@ -30,12 +30,17 @@ if (-not $env:GH_TOKEN) {
     exit 0
 }
 
+# As duas versoes para baixar: portatil (zip, sem instalar) e
+# instalavel (instalador com atalhos e desinstalador), alem do
+# programa sozinho, que e o que o atualizador troca.
+$arquivos = @('ZIMPlay.exe', 'ZIMPlay-Portatil.zip', 'ZIMPlay-Instalador.exe') |
+    Where-Object { Test-Path $_ }
 gh release view $tag --repo joprozim/ZIM-Play *> $null
 if ($LASTEXITCODE -eq 0) {
-    $saidaGh = gh release upload $tag ZIMPlay.exe --repo joprozim/ZIM-Play --clobber 2>&1
+    $saidaGh = gh release upload $tag $arquivos --repo joprozim/ZIM-Play --clobber 2>&1
 } else {
-    $saidaGh = gh release create $tag ZIMPlay.exe --repo joprozim/ZIM-Play `
-        --title "ZIM Play $versao" --notes "Veja o NOVIDADES.md no repositorio." 2>&1
+    $saidaGh = gh release create $tag $arquivos --repo joprozim/ZIM-Play `
+        --title "ZIM Play $versao" --notes "Baixe a versao portatil (ZIMPlay-Portatil.zip, sem instalar) ou a instalavel (ZIMPlay-Instalador.exe, com atalhos e desinstalador). Veja o NOVIDADES.md no repositorio." 2>&1
 }
 if ($LASTEXITCODE -ne 0) {
     Write-Host "::warning::Publicacao: motivo do gh: $($saidaGh -join ' ')"
@@ -53,10 +58,12 @@ try {
     $rel = Invoke-RestMethod -Method Post -Headers $cab -Body $corpo `
         -ContentType 'application/json; charset=utf-8' `
         -Uri 'https://api.github.com/repos/joprozim/ZIM-Play/releases'
-    $envio = $rel.upload_url -replace '\{.*\}', "?name=ZIMPlay.exe"
-    Invoke-RestMethod -Method Post -Headers $cab -InFile ZIMPlay.exe `
-        -ContentType 'application/octet-stream' -Uri $envio | Out-Null
-    Write-Host "Release $tag publicada pela API com o ZIMPlay.exe dentro."
+    foreach ($arquivo in $arquivos) {
+        $envio = $rel.upload_url -replace '\{.*\}', "?name=$arquivo"
+        Invoke-RestMethod -Method Post -Headers $cab -InFile $arquivo `
+            -ContentType 'application/octet-stream' -Uri $envio | Out-Null
+    }
+    Write-Host "Release $tag publicada pela API com programa, portatil e instalador."
 } catch {
     Write-Host "::warning::Publicacao: API tambem nao publicou: $($_.Exception.Message)"
 }

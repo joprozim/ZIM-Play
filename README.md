@@ -6,7 +6,7 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** A versão 5.1.1 arruma a limpeza depois de atualizar (um arquivo só, versão antiga fecha e é apagada) e o erro 404 das versões antigas. A 5.1.0 trouxe aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine), além do visual refeito pra caber em qualquer tela e erros traduzidos em português.
+> ⚠️ **Em desenvolvimento.** A versão 5.2.0 traz a logozinha própria (o Z verde no arquivo, na barra de tarefas, no atalho e na janela) e duas versões para baixar: portátil e instalável. A 5.1.1 arrumou a limpeza depois de atualizar e o erro 404 das versões antigas. A 5.1.0 trouxe aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine).
 > O login oficial com conta Microsoft está pronto no código, mas aguarda a aprovação da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
@@ -29,13 +29,34 @@ Num PC com 4 GB de RAM, cada mega conta. O ZIM Play é o contrário:
 No Windows 7 o jogo vai até a **1.16.5** (Java 8), que é leve e roda bem em PC fraco.
 Versões mais novas pedem Java e Windows mais novos — o launcher avisa em vez de travar.
 
-## Como testar (etapa 1)
+## Baixar: portátil ou instalável?
 
-1. Baixe o `ZIMPlay.exe` na aba **Actions** (artefato `zim-play-windows`)
-2. Coloque numa pasta sua e abra — não precisa instalar
-3. Escolha a versão, aperte **JOGAR** e espere baixar (só na primeira vez)
+Tem duas versões, escolha a sua. As duas são o mesmo ZIM Play, com a
+logozinha do Z verde, e as duas atualizam sozinhas pela faixa verde,
+sem apagar mundos, contas nem ajustes.
 
-Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou a pasta, apagou tudo. Simples assim.
+### 🎒 Portátil — sem instalar
+
+1. Baixe o **`ZIMPlay-Portatil.zip`** na [release mais nova](https://github.com/joprozim/ZIM-Play/releases/latest)
+   (ou no artefato `zim-play-windows`, na aba **Actions**)
+2. Descompacte onde quiser: no PC, num pendrive, onde for
+3. Abra o `ZIMPlay.exe`, escolha a versão e aperte **JOGAR**
+
+Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa.
+Levou a pasta, levou tudo.
+
+### 💾 Instalável — com atalhos e desinstalador
+
+1. Baixe o **`ZIMPlay-Instalador.exe`** na [release mais nova](https://github.com/joprozim/ZIM-Play/releases/latest)
+   (ou no artefato `zim-play-windows`, na aba **Actions**)
+2. Abra o instalador (bonito e em português, sem pedir administrador),
+   escolha a pasta e os atalhos, e aperte **INSTALAR**
+3. Ele cria atalho na área de trabalho e no menu Iniciar, e deixa o
+   **Desinstalar ZIM Play** pronto na pasta e no Painel de Controle
+
+Na versão instalável, mundos, contas e ajustes ficam guardados na sua
+pasta de usuário, separados do programa: atualizar ou desinstalar não
+apaga nada, a não ser que você marque a opção de apagar tudo.
 
 ## Etapas
 
@@ -48,6 +69,7 @@ Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou 
 | 4.1.0 | Detecta atualizacao nova sozinho, explica o que chegou e atualiza com um clique | ✅ feita |
 | 5.0.0 | Visual novo: barra lateral, personagem em destaque, cartoes e fundo desenhado | ✅ feita |
 | 5.0.1 | Publicacao da versao nova automatica de verdade: atualizador baixa e troca sozinho | ✅ feita |
+| 5.2.0 | Logozinha propria e duas versoes para baixar: portatil e instalavel | ✅ feita |
 
 ## Transparência
 
