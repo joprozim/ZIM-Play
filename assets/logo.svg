@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220">
+  <rect width="640" height="220" rx="28" fill="#0b1220"/>
+  <rect x="42" y="42" width="136" height="136" rx="24" fill="#0f2b26" stroke="#2ee6a8" stroke-width="4"/>
+  <path d="M78 78h64l-44 44h44v22H78l44-44H78z" fill="#2ee6a8"/>
+  <circle cx="150" cy="70" r="7" fill="#7dd3fc"/>
+  <text x="205" y="108" font-family="Segoe UI, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">ZIM Play</text>
+  <text x="208" y="148" font-family="Segoe UI, Arial, sans-serif" font-size="23" fill="#9fb3c8">Minecraft Java leve, sem pesar no PC</text>
+</svg>
