@@ -26,7 +26,7 @@ if (-not $env:GH_TOKEN) {
 }
 
 if (-not $env:GH_TOKEN) {
-    Write-Host "AVISO: sem entrada do GitHub aqui, release nao publicada."
+    Write-Host "::warning::Publicacao: sem entrada do GitHub aqui, release nao publicada."
     exit 0
 }
 
@@ -39,10 +39,10 @@ if ($LASTEXITCODE -eq 0) {
 }
 
 if ($LASTEXITCODE -eq 0) {
-    Write-Host "Release $tag publicada com o ZIMPlay.exe dentro."
+    Write-Host "::warning::Publicacao: release $tag publicada."
     exit 0
 }
-Write-Host "AVISO: gh nao publicou (codigo $LASTEXITCODE). Tentando direto pela API do GitHub..."
+Write-Host "::warning::Publicacao: gh nao publicou (codigo $LASTEXITCODE), tentando API."
 try {
     $cab = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
     $corpo = @{ tag_name = $tag; name = "ZIM Play $versao"
@@ -54,6 +54,6 @@ try {
         -ContentType 'application/octet-stream' -Uri $envio | Out-Null
     Write-Host "Release $tag publicada pela API com o ZIMPlay.exe dentro."
 } catch {
-    Write-Host "AVISO: API tambem nao publicou: $($_.Exception.Message)"
+    Write-Host "::warning::Publicacao: API tambem nao publicou: $($_.Exception.Message)"
 }
 exit 0
