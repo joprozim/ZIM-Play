@@ -32,10 +32,13 @@ if (-not $env:GH_TOKEN) {
 
 gh release view $tag --repo joprozim/ZIM-Play *> $null
 if ($LASTEXITCODE -eq 0) {
-    gh release upload $tag ZIMPlay.exe --repo joprozim/ZIM-Play --clobber
+    $saidaGh = gh release upload $tag ZIMPlay.exe --repo joprozim/ZIM-Play --clobber 2>&1
 } else {
-    gh release create $tag ZIMPlay.exe --repo joprozim/ZIM-Play `
-        --title "ZIM Play $versao" --notes-file NOVIDADES.md
+    $saidaGh = gh release create $tag ZIMPlay.exe --repo joprozim/ZIM-Play `
+        --title "ZIM Play $versao" --notes "Veja o NOVIDADES.md no repositorio." 2>&1
+}
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "::warning::Publicacao: motivo do gh: $($saidaGh -join ' ')"
 }
 
 if ($LASTEXITCODE -eq 0) {
@@ -46,8 +49,9 @@ Write-Host "::warning::Publicacao: gh nao publicou (codigo $LASTEXITCODE), tenta
 try {
     $cab = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
     $corpo = @{ tag_name = $tag; name = "ZIM Play $versao"
-                body = (Get-Content NOVIDADES.md -Raw) } | ConvertTo-Json
+                body = 'Veja o NOVIDADES.md no repositorio.' } | ConvertTo-Json
     $rel = Invoke-RestMethod -Method Post -Headers $cab -Body $corpo `
+        -ContentType 'application/json; charset=utf-8' `
         -Uri 'https://api.github.com/repos/joprozim/ZIM-Play/releases'
     $envio = $rel.upload_url -replace '\{.*\}', "?name=ZIMPlay.exe"
     Invoke-RestMethod -Method Post -Headers $cab -InFile ZIMPlay.exe `
