@@ -32,6 +32,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\Program.cs" />
+    <Compile Include="src\Extras.cs" />
     <EmbeddedResource Include="assets\zimplay.ico">
       <LogicalName>zimplay.ico</LogicalName>
     </EmbeddedResource>

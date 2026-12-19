@@ -1,5 +1,22 @@
 # Novidades do ZIM Play
 
+## Versão 6.0.0 — tudo que dá pra fazer: modpacks, fotinha dos mods e muito mais
+- **Fotinha de cada mod**: na Loja e nos mods instalados, cada item agora mostra a foto dele ao lado do nome, com a descrição embaixo, igual nas lojas grandes — é assim que você sabe qual mod está pegando. A foto carrega leve, fica guardada no PC e, quando um mod não tem foto, aparece uma reserva bonita com a letra dele
+- **Modpacks prontos do Modrinth (.mrpack)**: na Loja e em Mais coisas → Modpacks, um clique instala o pacote inteiro como uma instância nova já pronta, com a versão e o carregador certos, conferindo cada arquivo. Dá para atualizar o modpack da instância sem apagar seus mundos, instalar um .mrpack baixado e exportar sua instância como .mrpack para passar para um amigo
+- **Data packs e mundos na loja**: a Loja ganhou os tipos Modpacks e Data packs; data pack entra direto no mundo que você escolher. Mundos você gerencia em Mais coisas → Mundos e capturas: copiar, renomear, apagar com confirmação, backup e galeria das capturas de tela (F2)
+- **Ligar e desligar mod sem apagar**: em Mais coisas → Mods instalados, selecione vários com Ctrl ou Shift e ligue/desligue; desligado o jogo ignora, religar volta na hora
+- **Instância completa**: duplicar instância inteira, foto/ícone para cada uma, grupos para organizar, e memória e Java só daquela instância
+- **Log do jogo explicado**: se o jogo fechar com erro, Mais coisas → Log do jogo mostra o que aconteceu traduzido em português (faltou memória, mod brigando, driver antigo...) com o log inteiro embaixo para copiar
+- **Servidores com ping**: lista de servidores guardados, ver ping e quantos jogadores estão online, e entrar direto ao apertar JOGAR
+- **Skins salvas, capas e editor**: galeria das suas skins com o personagem montado, baixar skin pelo nome, editor simples de pintar pixel a pixel e capas da conta Microsoft quando o login estiver liberado
+- **Controles no launcher**: trocar as teclas do jogo sem abrir o Minecraft, clique na linha e aperte a tecla nova
+- **Carregadores antigos**: Legacy Fabric (baixa sozinho do servidor oficial deles) e LiteLoader (arquivo só da página oficial, igual ao OptiFine) para as versões velhas
+- **Importar de mais launchers**: CurseForge, Modrinth, MultiMC, Prism, SK, TLauncher e oficial — só pastas locais suas, sem contornar conta de ninguém
+- **Temas claro, escuro e cores**: escuro verde, escuro azul, escuro roxo e claro, em Mais coisas → Temas. Idioma preparado para English e Español aos poucos
+- **Backup automático opcional**: guarda uma cópia dos mundos antes de jogar, só quando mudaram, sem pesar
+- **Discord**: mostrar que está jogando ficou preparado, mas falta registrar o aplicativo ZIM Play no Discord (uma vez só) para pegar o ID; sem isso ele fica quieto e não inventa
+- O atualizador continua o mesmo que já funcionava: faixa verde avisando, explicação do que chegou, um clique em Atualizar e a versão antiga some sozinha, sem apagar mundos, contas nem ajustes
+
 ## Versão 5.4.0 — otimização em qualquer versão, sua skin na tela e visual novo
 - Nova aba **Otimização** (também nas Configurações): perfis **LEVE**, **EQUILIBRADO** e **BONITO** para deixar o jogo mais leve ou mais bonito em **qualquer versão** do Minecraft, da antiga até a nova. O perfil LEVE deixa o jogo mais feio (ver menos longe, gráfico rápido, sem nuvens, partículas mínimas, sem sombras), mas roda bem melhor em PC fraco. O BONITO capricha no visual e pede um PC mais forte
 - Ajuste fino um por um: distância de visão, gráficos, partículas, nuvens, sombras, FPS máximo, sincronia vertical e memória do jogo. Tocar num perfil já mostra o ajuste fino mudando junto, para você ver o que vai mudar antes de aplicar. Mexer na mão vira perfil personalizado

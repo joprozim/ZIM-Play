@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.4.0.0")]
-[assembly: AssemblyFileVersion("5.4.0.0")]
+[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyFileVersion("6.0.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.4.0";
+        public const string VersaoLauncher = "6.0.0";
         [STAThread]
         static void Main(string[] args)
         {
@@ -353,6 +353,7 @@ namespace ZimPlay
         public string Tipo = "offline"; // offline | microsoft
         public string RefreshProtegido = ""; // so a chave temporaria, protegida pelo Windows (DPAPI)
         public string SkinUrl = "";
+        public List<string> CapasUrl = new List<string>();
         [ScriptIgnore] public string AccessToken = "";
         public override string ToString()
         {
@@ -370,6 +371,14 @@ namespace ZimPlay
         public string PerfilGrafico = ""; // "" | leve | equilibrado | bonito | personalizado
         public string Servidor = "";
         public long SegundosJogados = 0;
+        public string Grupo = ""; // grupo da instancia (ex.: Leves, Modpacks)
+        public string Icone = ""; // caminho da foto/icone escolhido
+        public int MemoriaMB = 0; // 0 = usa a memoria das Configuracoes
+        public string JavaCaminho = ""; // vazio = Java automatico/configuracoes
+        public string ModpackSlug = ""; // modpack do Modrinth, se veio de la
+        public string ModpackTitulo = "";
+        public string ModpackVersaoId = "";
+        public string ModpackNumero = "";
         public override string ToString()
         {
             string nomeLoader = Loader == "fabric" && PacoteLeve ? " + pacote leve LIGADO" :
@@ -377,7 +386,9 @@ namespace ZimPlay
                 Loader == "quilt" ? " + Quilt" :
                 Loader == "forge" ? " + Forge" :
                 Loader == "neoforge" ? " + NeoForge" :
-                Loader == "optifine" ? " + OptiFine" : "";
+                Loader == "optifine" ? " + OptiFine" :
+                Loader == "legacyfabric" ? " + Legacy Fabric" :
+                Loader == "liteloader" ? " + LiteLoader" : "";
             return Nome + "  -  " + Versao + nomeLoader;
         }
     }
@@ -399,6 +410,12 @@ namespace ZimPlay
         public bool ConferirAtualizacaoAoAbrir = true;
         public bool Avisos = true;
         public string Idioma = "Português (Brasil)";
+        public string TemaNome = "escuro-verde"; // escuro-verde|escuro-azul|escuro-roxo|claro
+        public bool BackupAutomatico = false;
+        public bool DiscordMostrar = true;
+        public string DiscordClientId = ""; // ID do aplicativo ZIM Play no Discord (registrar uma vez)
+        public List<string> Servidores = new List<string>(); // "nome|endereco"
+        public List<string> SkinsSalvas = new List<string>(); // caminhos de PNG guardados
     }
 
     static class Cofre
@@ -681,7 +698,7 @@ namespace ZimPlay
         }
     }
 
-    class Motor
+    partial class Motor
     {
         readonly string raiz;
         readonly Instancia instancia;
@@ -905,6 +922,10 @@ namespace ZimPlay
                 classePrincipal = PrepararInstalador(instancia.Loader, versao, dados, classpath);
             else if (instancia.Loader == "optifine")
                 classePrincipal = PrepararOptiFine(versao, classpath);
+            else if (instancia.Loader == "legacyfabric")
+                classePrincipal = PrepararLegacyFabric(versao, classpath);
+            else if (instancia.Loader == "liteloader")
+                classePrincipal = PrepararLiteLoader(versao, classpath);
             classpath.Add(jarJogo);
 
             Dictionary<string, object> indice = J.Obj(dados["assetIndex"]);
@@ -953,13 +974,27 @@ namespace ZimPlay
             string java = GarantirJava(JavaNecessario(versao, dados));
             avisar("Abrindo o Minecraft " + versao + "...", 97);
             string argumentos = MontarArgumentos(dados, classePrincipal, pastaJogo, pastaNativas, classpath, idIndice);
+            // Log do jogo: usa java.exe (irmao do javaw.exe) com a saida
+            // guardada em logs/zimplay-ultimo.log, para explicar erro em
+            // portugues depois. Sem janela preta na tela da pessoa.
+            string javaConsole = java;
+            try
+            {
+                string irmao = Path.Combine(Path.GetDirectoryName(java), "java.exe");
+                if (File.Exists(irmao)) javaConsole = irmao;
+            }
+            catch { }
             ProcessStartInfo psi = new ProcessStartInfo {
-                FileName = java,
+                FileName = javaConsole,
                 Arguments = argumentos,
                 WorkingDirectory = pastaJogo,
-                UseShellExecute = false
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
             };
             Process p = Process.Start(psi);
+            LogJogo.Comecar(p, pastaJogo);
             if (p == null) throw new Exception("o jogo não quis abrir.");
             return p;
         }
@@ -1336,6 +1371,9 @@ namespace ZimPlay
             if (instancia.Loader == "optifine" &&
                 modelo.IndexOf("tweakClass") < 0)
                 modelo += " --tweakClass optifine.OptiFineTweaker";
+            if (instancia.Loader == "liteloader" &&
+                modelo.IndexOf("LiteLoaderTweaker") < 0)
+                modelo += " --tweakClass com.mumfrey.liteloader.launch.LiteLoaderTweaker";
             bool microsoft = conta.Tipo == "microsoft" && !string.IsNullOrEmpty(conta.AccessToken);
             string uuid = microsoft ? conta.Uuid : Guid.NewGuid().ToString("N");
             modelo = modelo
@@ -1885,7 +1923,8 @@ namespace ZimPlay
         {
             return Path.Combine(pastaInstancia,
                 tipo == "mod" ? "mods" :
-                tipo == "resourcepack" ? "resourcepacks" : "shaderpacks");
+                tipo == "resourcepack" ? "resourcepacks" :
+                tipo == "datapack" ? "datapacks" : "shaderpacks");
         }
 
         // Atualiza tudo que a loja instalou nesta instancia. Devolve um
@@ -2265,15 +2304,55 @@ namespace ZimPlay
 
     static class Tema
     {
-        public static readonly Color Verde = Color.FromArgb(46, 230, 168);
-        public static readonly Color VerdeEscuro = Color.FromArgb(16, 185, 129);
-        public static readonly Color Fundo = Color.FromArgb(8, 15, 28);
-        public static readonly Color Barra = Color.FromArgb(10, 20, 36);
-        public static readonly Color Cartao = Color.FromArgb(17, 30, 50);
-        public static readonly Color CartaoClaro = Color.FromArgb(23, 40, 66);
-        public static readonly Color Borda = Color.FromArgb(38, 64, 96);
-        public static readonly Color TextoFraco = Color.FromArgb(159, 179, 200);
-        public static readonly Color Campo = Color.FromArgb(11, 22, 40);
+        public static Color Verde = Color.FromArgb(46, 230, 168);
+        public static Color VerdeEscuro = Color.FromArgb(16, 185, 129);
+        public static Color Fundo = Color.FromArgb(8, 15, 28);
+        public static Color Barra = Color.FromArgb(10, 20, 36);
+        public static Color Cartao = Color.FromArgb(17, 30, 50);
+        public static Color CartaoClaro = Color.FromArgb(23, 40, 66);
+        public static Color Borda = Color.FromArgb(38, 64, 96);
+        public static Color TextoFraco = Color.FromArgb(159, 179, 200);
+        public static Color Campo = Color.FromArgb(11, 22, 40);
+        public static Color Texto = Color.White;
+        public static bool Claro = false;
+        // Temas: escuro verde (padrao), escuro azul, escuro roxo e claro.
+        // Vale ao abrir o ZIM Play; trocar pede para reabrir, sem quebrar nada.
+        public static void Aplicar(string nome)
+        {
+            Claro = nome == "claro";
+            if (nome == "escuro-azul")
+            {
+                Verde = Color.FromArgb(56, 189, 248); VerdeEscuro = Color.FromArgb(2, 132, 199);
+                Fundo = Color.FromArgb(6, 14, 30); Barra = Color.FromArgb(8, 18, 38);
+                Cartao = Color.FromArgb(14, 30, 56); CartaoClaro = Color.FromArgb(20, 42, 74);
+                Borda = Color.FromArgb(34, 74, 120); Campo = Color.FromArgb(9, 22, 44);
+                TextoFraco = Color.FromArgb(155, 190, 220); Texto = Color.White;
+            }
+            else if (nome == "escuro-roxo")
+            {
+                Verde = Color.FromArgb(192, 132, 252); VerdeEscuro = Color.FromArgb(147, 51, 234);
+                Fundo = Color.FromArgb(18, 10, 32); Barra = Color.FromArgb(24, 14, 42);
+                Cartao = Color.FromArgb(34, 22, 58); CartaoClaro = Color.FromArgb(46, 30, 78);
+                Borda = Color.FromArgb(88, 58, 140); Campo = Color.FromArgb(26, 16, 46);
+                TextoFraco = Color.FromArgb(200, 180, 230); Texto = Color.White;
+            }
+            else if (nome == "claro")
+            {
+                Verde = Color.FromArgb(5, 150, 105); VerdeEscuro = Color.FromArgb(4, 120, 87);
+                Fundo = Color.FromArgb(238, 245, 240); Barra = Color.FromArgb(220, 236, 228);
+                Cartao = Color.FromArgb(255, 255, 255); CartaoClaro = Color.FromArgb(240, 248, 243);
+                Borda = Color.FromArgb(170, 200, 185); Campo = Color.FromArgb(248, 251, 249);
+                TextoFraco = Color.FromArgb(80, 100, 92); Texto = Color.FromArgb(18, 34, 28);
+            }
+            else
+            {
+                Verde = Color.FromArgb(46, 230, 168); VerdeEscuro = Color.FromArgb(16, 185, 129);
+                Fundo = Color.FromArgb(8, 15, 28); Barra = Color.FromArgb(10, 20, 36);
+                Cartao = Color.FromArgb(17, 30, 50); CartaoClaro = Color.FromArgb(23, 40, 66);
+                Borda = Color.FromArgb(38, 64, 96); Campo = Color.FromArgb(11, 22, 40);
+                TextoFraco = Color.FromArgb(159, 179, 200); Texto = Color.White;
+            }
+        }
     }
 
     static class Desenho
@@ -2492,7 +2571,7 @@ namespace ZimPlay
         }
     }
 
-    class Janela : Form
+    partial class Janela : Form
     {
         ComboBox comboConta, comboInstancia, comboVersao;
         TextBox nomeOffline, servidor;
@@ -2584,6 +2663,7 @@ namespace ZimPlay
             }
             caminhoConfig = Path.Combine(raiz, "zimplay.json");
             config = CarregarConfig();
+            Tema.Aplicar(config.TemaNome);
 
             Text = "ZIM Play " + Program.VersaoLauncher;
             Icon iconeZim = IconeZim.Obter();
@@ -2632,6 +2712,7 @@ namespace ZimPlay
             Nav(barraLateral, "Mods e reparo", 272, false, delegate { ModsEReparo(); }, "✚");
             Nav(barraLateral, "Configurações", 328, false, delegate { Configuracoes(); }, "⚙");
             Nav(barraLateral, "Otimização", 384, false, delegate { Otimizacoes(); }, "⚡");
+            Nav(barraLateral, "Mais coisas", 440, false, delegate { MaisCoisas(); }, "✦");
 
             Label feitoPara = Rotulo(barraLateral, "Feito para PC fraco", 22, 404, 10, true, Tema.Verde);
             Label semAnuncio = Rotulo(barraLateral,
@@ -3815,9 +3896,12 @@ namespace ZimPlay
                             return;
                         }
                     }
+                    if (config.BackupAutomatico && !reparo)
+                        BackupAutomaticoAntesDeJogar(instancia);
                     Motor motor = new Motor(raiz, instancia, conta, Avisar);
-                    motor.MemoriaMB = config.MemoriaMB;
-                    motor.JavaCaminho = config.JavaCaminho;
+                    motor.MemoriaMB = instancia.MemoriaMB > 0 ? instancia.MemoriaMB : config.MemoriaMB;
+                    motor.JavaCaminho = !string.IsNullOrEmpty(instancia.JavaCaminho)
+                        ? instancia.JavaCaminho : config.JavaCaminho;
                     motor.Reparar = reparo;
                     Process jogo = motor.PrepararEAbrir();
                     inicioSessao = DateTime.Now;
@@ -3833,7 +3917,9 @@ namespace ZimPlay
                             EncolherMemoria();
                         }
                     });
+                    DiscordPresenca.Mostrar(config, instancia);
                     jogo.WaitForExit();
+                    DiscordPresenca.Limpar();
                     long segundos = (long)(DateTime.Now - inicioSessao).TotalSeconds;
                     if (segundos > 5 && instanciaSessao != null)
                     {
@@ -4049,7 +4135,7 @@ namespace ZimPlay
             string pastaInstancia = PastaDaInstancia(instancia);
             using (Form f = JanelaAba("Loja de mods do ZIM Play", 1040, 700))
             {
-                TituloAba(f, "Loja de mods, texturas e shaders",
+                TituloAba(f, "Loja de mods, modpacks e mais",
                     "Para Minecraft " + instancia.Versao +
                     (instancia.Loader == "vanilla" || instancia.Loader == "optifine"
                         ? " (mod precisa de carregador: escolha na aba Carregadores)"
@@ -4058,7 +4144,7 @@ namespace ZimPlay
                     ". Só fonte oficial (Modrinth), com conferência de arquivo e dependências junto.");
                 // filtros
                 ComboBox tipo = CaixaLoja(f, 24, 104, 150,
-                    new string[] { "Mods", "Texturas", "Shaders" });
+                    new string[] { "Mods", "Texturas", "Shaders", "Modpacks", "Data packs" });
                 ComboBox categoria = new ComboBox {
                     Left = 184, Top = 104, Width = 190, Height = 34,
                     DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11F),
@@ -4075,13 +4161,10 @@ namespace ZimPlay
                 BotaoZim procurar = BotaoAba(f, "Procurar", 874, 102, 142, 38, true, null);
                 procurar.Anchor = AnchorStyles.Right | AnchorStyles.Top;
 
-                ListBox lista = new ListBox {
-                    Left = 24, Top = 154, Width = 560, Height = 400,
-                    Font = new Font("Segoe UI", 11F), ItemHeight = 26,
-                    BackColor = Tema.Campo, ForeColor = Color.White,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Bottom };
-                f.Controls.Add(lista);
+                // Lista com a fotinha de cada mod ao lado do nome e da
+                // descricao, igual nas lojas grandes: e assim que a pessoa
+                // sabe qual mod esta pegando.
+                ListBox lista = ListaComFoto(f, 24, 154, 560, 400);
 
                 // detalhes do escolhido
                 PainelCartao detalhe = new PainelCartao {
@@ -4146,7 +4229,11 @@ namespace ZimPlay
                         "storage", "transportation", "worldgen", "social" },
                     new string[] { "", "realistic", "cartoon", "vanilla-like", "decoration",
                         "utility", "atmosphere" },
-                    new string[] { "", "realistic", "cartoon", "vanilla-like", "atmosphere", "pbr" }
+                    new string[] { "", "realistic", "cartoon", "vanilla-like", "atmosphere", "pbr" },
+                    new string[] { "", "optimization", "adventure", "magic",
+                        "technology", "utility", "multiplayer" },
+                    new string[] { "", "utility", "adventure", "magic",
+                        "technology", "worldgen", "decoration" }
                 };
                 Action encherCategorias = delegate {
                     categoria.Items.Clear();
@@ -4177,7 +4264,9 @@ namespace ZimPlay
 
                 Func<string> tipoApi = delegate {
                     return tipo.SelectedIndex == 0 ? "mod" :
-                        (tipo.SelectedIndex == 1 ? "resourcepack" : "shader");
+                        tipo.SelectedIndex == 1 ? "resourcepack" :
+                        tipo.SelectedIndex == 2 ? "shader" :
+                        tipo.SelectedIndex == 3 ? "modpack" : "datapack";
                 };
                 Action procurarAgora = null;
                 procurarAgora = delegate {
@@ -4198,14 +4287,7 @@ namespace ZimPlay
                                 textoBusca, t, instancia.Versao, instancia.Loader, cat, ord);
                             f.BeginInvoke((MethodInvoker)delegate {
                                 resultados = achados;
-                                lista.Items.Clear();
-                                foreach (Modrinth.Resultado r in achados)
-                                {
-                                    Modrinth.ItemInstalado tem =
-                                        Modrinth.JaTem(pastaInstancia, r.Slug);
-                                    lista.Items.Add((tem != null ? "✔ " : "") + r.ToString() +
-                                        "  ·  " + Modrinth.NumeroBonito(r.Downloads) + " downloads");
-                                }
+                                EncherListaComFoto(lista, achados, pastaInstancia);
                                 estado.Text = achados.Count == 0
                                     ? "Nada achado para esta versão e carregador. Tente outro nome ou categoria."
                                     : achados.Count + " achados que combinam com a sua versão. " +
@@ -4292,8 +4374,7 @@ namespace ZimPlay
                     if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count)
                         return;
                     Modrinth.Resultado r = resultados[lista.SelectedIndex];
-                    string caminho = r.Tipo == "mod" ? "mod" :
-                        (r.Tipo == "resourcepack" ? "resourcepack" : "shader");
+                    string caminho = r.Tipo;
                     try { Process.Start("https://modrinth.com/" + caminho + "/" + r.Slug); }
                     catch { }
                 };
@@ -4302,6 +4383,16 @@ namespace ZimPlay
                     if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count)
                         return;
                     Modrinth.Resultado escolhido = resultados[lista.SelectedIndex];
+                    if (escolhido.Tipo == "modpack")
+                    {
+                        InstalarModpackDaLoja(f, escolhido, false);
+                        return;
+                    }
+                    if (escolhido.Tipo == "datapack")
+                    {
+                        InstalarDatapack(f, escolhido, instancia, pastaInstancia, estado);
+                        return;
+                    }
                     if (escolhido.Tipo == "mod" &&
                         (instancia.Loader == "vanilla" || instancia.Loader == "optifine"))
                     {
@@ -4809,6 +4900,8 @@ namespace ZimPlay
             if (loader == "forge") return "Forge";
             if (loader == "neoforge") return "NeoForge";
             if (loader == "optifine") return "OptiFine";
+            if (loader == "legacyfabric") return "Legacy Fabric";
+            if (loader == "liteloader") return "LiteLoader";
             return "Original";
         }
 
