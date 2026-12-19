@@ -1,5 +1,19 @@
 # Novidades do ZIM Play
 
+## Etapa 2 — conta e instancias
+- Login Microsoft oficial por codigo curto: voce entra na pagina da Microsoft, sua senha nunca passa pelo launcher
+- Para o login funcionar, o ZIM Play precisa de um aplicativo proprio aprovado pela Mojang (regra para todo launcher de terceiros; a aprovacao leva dias). Enquanto isso, o teste offline continua funcionando
+- Varias contas, trocando com um clique; a chave temporaria fica protegida pelo proprio Windows, nunca a senha
+- Instancias separadas: cada versao com seus mundos, mods e ajustes, sem um quebrar o outro
+- Importar mundos e ajustes do Minecraft oficial ou do Prism, sem apagar nada de la
+- Backup de mundo com um clique, guardado com data
+- Exportar e importar instancia inteira em arquivo .zip
+- Servidor favorito: guarda o endereco e entra direto
+- Tempo jogado em cada instancia, so para voce ver
+- Portatil: tudo fica na pasta ZIMPlay-dados ao lado do programa, da para levar no pendrive
+- Conferir arquivos: arquivo quebrado e baixado de novo sozinho, com conferencia
+- Trocar a skin no launcher (com conta Microsoft), sem site em ingles
+
 ## Correção — erro ao apertar JOGAR
 - Arrumado o erro que aparecia no Windows 7 ao apertar JOGAR (a mensagem em inglês falando de `Object[]` e `ArrayList`)
 - O launcher agora lê a lista de peças do jogo de qualquer jeito que ela venha, em todas as versões

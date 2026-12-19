@@ -1,8 +1,9 @@
-// ZIM Play - launcher leve de Minecraft Java (etapa 1)
+// ZIM Play - launcher leve de Minecraft Java
 // C# WinForms + .NET Framework: roda no Windows 7, 8, 10 e 11.
 // Sem navegador embutido, sem anuncio, sem rastreio.
-// Downloads do jogo: somente fontes oficiais da Mojang, com conferencia SHA-1.
-// Login Microsoft oficial chega na etapa 2; aqui o nome e so para teste offline.
+// Jogo: somente fontes oficiais da Mojang, com conferencia SHA-1.
+// Conta Microsoft: somente pelo caminho oficial (codigo curto no navegador
+// da Microsoft). A senha nunca passa pelo launcher e nunca e guardada.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -21,6 +23,7 @@ namespace ZimPlay
 {
     static class Program
     {
+        public const string VersaoLauncher = "2.0.0";
         [STAThread]
         static void Main()
         {
@@ -31,189 +34,11 @@ namespace ZimPlay
         }
     }
 
-    class Janela : Form
+    // ---------- ajudantes de JSON (aceitam qualquer colecao: Object[], ArrayList...) ----------
+    static class J
     {
-        ComboBox versao;
-        TextBox nome;
-        Button jogar;
-        ProgressBar barra;
-        Label status, ram, conta;
-        CheckBox fecharAoAbrir;
-        string raiz;
-
-        public Janela()
-        {
-            raiz = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ZIMPlay-dados");
-            Text = "ZIM Play";
-            Width = 760; Height = 520;
-            StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(11, 18, 32);
-            ForeColor = Color.White;
-            Font = new Font("Segoe UI", 11F);
-            MinimumSize = new Size(640, 460);
-
-            Label titulo = Rotulo("ZIM Play", 28, 22, 34, true, Color.FromArgb(46, 230, 168));
-            Label sub = Rotulo("Minecraft Java leve, sem pesar no PC", 30, 78, 13, false, Color.FromArgb(159, 179, 200));
-            conta = Rotulo("Conta Microsoft: chega na etapa 2 (login oficial, sem senha aqui)", 30, 112, 11, false, Color.FromArgb(125, 211, 252));
-
-            Rotulo("Seu nome no jogo (teste offline por enquanto):", 30, 150, 11, false, Color.White);
-            nome = new TextBox { Left = 30, Top = 178, Width = 300, Text = "Jogador", Font = new Font("Segoe UI", 13F) };
-            Controls.Add(nome);
-
-            Rotulo("Versao do Minecraft (as leves pro seu PC vem primeiro):", 370, 150, 11, false, Color.White);
-            versao = new ComboBox { Left = 370, Top = 178, Width = 330, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 13F) };
-            versao.Items.AddRange(new object[] {
-                "1.16.5  - leve, otima pro Windows 7",
-                "1.12.2  - leve, classica dos mods",
-                "1.8.9   - a mais leve de todas"
-            });
-            versao.SelectedIndex = 0;
-            Controls.Add(versao);
-
-            jogar = new Button {
-                Text = "JOGAR", Left = 30, Top = 240, Width = 670, Height = 92,
-                Font = new Font("Segoe UI", 30F, FontStyle.Bold),
-                BackColor = Color.FromArgb(46, 230, 168), ForeColor = Color.FromArgb(6, 32, 24),
-                FlatStyle = FlatStyle.Flat
-            };
-            jogar.FlatAppearance.BorderSize = 0;
-            jogar.Click += delegate { Comecar(); };
-            Controls.Add(jogar);
-
-            fecharAoAbrir = new CheckBox {
-                Text = "Fechar o ZIM Play quando o jogo abrir (libera memoria)",
-                Left = 30, Top = 348, Width = 520, Checked = true, ForeColor = Color.White
-            };
-            Controls.Add(fecharAoAbrir);
-
-            barra = new ProgressBar { Left = 30, Top = 388, Width = 670, Height = 22, Minimum = 0, Maximum = 100 };
-            Controls.Add(barra);
-            status = Rotulo("Pronto. Escolha a versao e aperte JOGAR.", 30, 418, 11, false, Color.FromArgb(159, 179, 200));
-            ram = Rotulo("", 520, 418, 10, false, Color.FromArgb(159, 179, 200));
-            AtualizarRam();
-            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 2000 };
-            t.Tick += delegate { AtualizarRam(); };
-            t.Start();
-        }
-
-        Label Rotulo(string texto, int x, int y, float tam, bool negrito, Color cor)
-        {
-            Label l = new Label {
-                Text = texto, Left = x, Top = y, AutoSize = true,
-                Font = new Font("Segoe UI", tam, negrito ? FontStyle.Bold : FontStyle.Regular),
-                ForeColor = cor
-            };
-            Controls.Add(l);
-            return l;
-        }
-
-        void AtualizarRam()
-        {
-            long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-            ram.Text = "ZIM Play usando: " + mb + " MB de RAM (meta: menos de 50)";
-        }
-
-        void Avisar(string texto, int pct)
-        {
-            BeginInvoke((MethodInvoker)delegate {
-                status.Text = texto;
-                if (pct >= 0) barra.Value = Math.Max(0, Math.Min(100, pct));
-            });
-        }
-
-        string VersaoEscolhida()
-        {
-            string s = versao.SelectedItem.ToString();
-            return s.Substring(0, s.IndexOf(' '));
-        }
-
-        void Comecar()
-        {
-            string v = VersaoEscolhida();
-            string jogador = nome.Text.Trim();
-            if (jogador.Length == 0) jogador = "Jogador";
-            jogar.Enabled = false;
-            Thread th = new Thread((ThreadStart)delegate {
-                try
-                {
-                    Motor motor = new Motor(raiz, Avisar);
-                    Process jogo = motor.PrepararEAbrir(v, jogador);
-                    Avisar("Jogo aberto. Bom jogo!", 100);
-                    BeginInvoke((MethodInvoker)delegate {
-                        jogar.Enabled = true;
-                        if (fecharAoAbrir.Checked) Close();
-                    });
-                }
-                catch (Exception ex)
-                {
-                    Avisar("Deu ruim: " + ex.Message, -1);
-                    BeginInvoke((MethodInvoker)delegate {
-                        jogar.Enabled = true;
-                        MessageBox.Show("Nao consegui abrir o jogo.\n\nMotivo: " + ex.Message +
-                            "\n\nConfira sua internet e tente de novo. Seus mundos nao foram apagados.",
-                            "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    });
-                }
-            });
-            th.IsBackground = true;
-            th.Start();
-        }
-    }
-
-    class Motor
-    {
-        readonly string raiz;
-        readonly Action<string, int> avisar;
-        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-
-        public Motor(string raiz, Action<string, int> avisar)
-        {
-            this.raiz = raiz; this.avisar = avisar;
-            Directory.CreateDirectory(raiz);
-        }
-
-        string BaixarTexto(string url)
-        {
-            using (WebClient wc = new WebClient())
-            {
-                wc.Headers[HttpRequestHeader.UserAgent] = "ZIMPlay/0.1";
-                return Encoding.UTF8.GetString(wc.DownloadData(url));
-            }
-        }
-
-        Dictionary<string, object> LerJson(string url)
-        {
-            return Obj(json.DeserializeObject(BaixarTexto(url)));
-        }
-
-        static string Sha1(string caminho)
-        {
-            using (FileStream fs = File.OpenRead(caminho))
-            using (SHA1 sha = SHA1.Create())
-                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
-        }
-
-        void BaixarConferindo(string url, string destino, string shaEsperado, string rotulo, int pct)
-        {
-            if (File.Exists(destino) && (shaEsperado == null || Sha1(destino) == shaEsperado)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(destino));
-            avisar(rotulo, pct);
-            string tmp = destino + ".baixando";
-            using (WebClient wc = new WebClient())
-            {
-                wc.Headers[HttpRequestHeader.UserAgent] = "ZIMPlay/0.1";
-                wc.DownloadFile(url, tmp);
-            }
-            if (shaEsperado != null && Sha1(tmp) != shaEsperado)
-            {
-                File.Delete(tmp);
-                throw new Exception("o arquivo " + Path.GetFileName(destino) + " veio quebrado no download. Tente de novo.");
-            }
-            if (File.Exists(destino)) File.Delete(destino);
-            File.Move(tmp, destino);
-        }
-
-        static Dictionary<string, object> Obj(object o)
+        public static readonly JavaScriptSerializer Ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        public static Dictionary<string, object> Obj(object o)
         {
             Dictionary<string, object> d = o as Dictionary<string, object>;
             if (d != null) return d;
@@ -227,10 +52,7 @@ namespace ZimPlay
             }
             return new Dictionary<string, object>();
         }
-        // O JavaScriptSerializer nem sempre devolve o mesmo tipo de lista:
-        // no Windows 7 do Noob veio Object[] e o cast direto para ArrayList
-        // quebrava ao apertar JOGAR. Aqui aceitamos qualquer colecao.
-        static ArrayList Lista(object o)
+        public static ArrayList Lista(object o)
         {
             if (o == null) return new ArrayList();
             ArrayList lista = o as ArrayList;
@@ -239,26 +61,483 @@ namespace ZimPlay
             if (vetor != null) return new ArrayList(vetor);
             ICollection colecao = o as ICollection;
             if (colecao != null) return new ArrayList(colecao);
-            IEnumerable enumeravel = o as IEnumerable;
-            if (enumeravel != null && !(o is string))
+            IEnumerable en = o as IEnumerable;
+            if (en != null && !(o is string))
             {
                 lista = new ArrayList();
-                foreach (object item in enumeravel) lista.Add(item);
+                foreach (object item in en) lista.Add(item);
                 return lista;
             }
             return new ArrayList { o };
         }
-        static string Txt(Dictionary<string, object> d, string chave)
+        public static string Txt(Dictionary<string, object> d, string chave)
         {
-            object v; return d.TryGetValue(chave, out v) && v != null ? v.ToString() : null;
+            object v;
+            return d != null && d.TryGetValue(chave, out v) && v != null ? v.ToString() : null;
+        }
+        public static object Pegar(Dictionary<string, object> d, string chave)
+        {
+            object v;
+            return d != null && d.TryGetValue(chave, out v) ? v : null;
+        }
+        public static Dictionary<string, object> Ler(string texto)
+        {
+            return Obj(Ser.DeserializeObject(texto));
+        }
+    }
+
+    static class Rede
+    {
+        public static string BaixarTexto(string url)
+        {
+            using (WebClient wc = Novo())
+                return Encoding.UTF8.GetString(wc.DownloadData(url));
+        }
+        public static WebClient Novo()
+        {
+            WebClient wc = new WebClient();
+            wc.Headers[HttpRequestHeader.UserAgent] = "ZIMPlay/" + Program.VersaoLauncher + " (launcher leve; contato pelo GitHub joprozim/ZIM-Play)";
+            return wc;
+        }
+        public static Dictionary<string, object> PostJson(string url, string corpoJson, string token)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.UserAgent = "ZIMPlay/" + Program.VersaoLauncher;
+            req.Accept = "application/json";
+            if (token != null) req.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
+            byte[] dados = Encoding.UTF8.GetBytes(corpoJson);
+            req.ContentLength = dados.Length;
+            using (Stream s = req.GetRequestStream()) s.Write(dados, 0, dados.Length);
+            return LerResposta(req);
+        }
+        public static Dictionary<string, object> PostForm(string url, Dictionary<string, string> campos)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (KeyValuePair<string, string> par in campos)
+            {
+                if (sb.Length > 0) sb.Append('&');
+                sb.Append(Uri.EscapeDataString(par.Key)).Append('=').Append(Uri.EscapeDataString(par.Value));
+            }
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "POST";
+            req.ContentType = "application/x-www-form-urlencoded";
+            req.UserAgent = "ZIMPlay/" + Program.VersaoLauncher;
+            byte[] dados = Encoding.UTF8.GetBytes(sb.ToString());
+            req.ContentLength = dados.Length;
+            using (Stream s = req.GetRequestStream()) s.Write(dados, 0, dados.Length);
+            return LerResposta(req);
+        }
+        public static Dictionary<string, object> GetJson(string url, string token)
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.UserAgent = "ZIMPlay/" + Program.VersaoLauncher;
+            req.Accept = "application/json";
+            if (token != null) req.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
+            return LerResposta(req);
+        }
+        static Dictionary<string, object> LerResposta(HttpWebRequest req)
+        {
+            try
+            {
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    return J.Ler(sr.ReadToEnd());
+            }
+            catch (WebException ex)
+            {
+                string corpo = "";
+                if (ex.Response != null)
+                    using (StreamReader sr = new StreamReader(ex.Response.GetResponseStream(), Encoding.UTF8))
+                        corpo = sr.ReadToEnd();
+                Dictionary<string, object> erro = new Dictionary<string, object>();
+                try { erro = J.Ler(corpo); } catch { }
+                erro["_http"] = ex.Response == null ? 0 : (int)((HttpWebResponse)ex.Response).StatusCode;
+                erro["_corpo"] = corpo;
+                return erro;
+            }
+        }
+        public static string Sha1(string caminho)
+        {
+            using (FileStream fs = File.OpenRead(caminho))
+            using (SHA1 sha = SHA1.Create())
+                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
+    // ---------- dados guardados (portatil: pasta ao lado do programa) ----------
+    class Conta
+    {
+        public string Nome = "Jogador";
+        public string Uuid = "";
+        public string Tipo = "offline"; // offline | microsoft
+        public string RefreshProtegido = ""; // so a chave temporaria, protegida pelo Windows (DPAPI)
+        public string SkinUrl = "";
+        [ScriptIgnore] public string AccessToken = "";
+        public override string ToString()
+        {
+            return Nome + (Tipo == "microsoft" ? "  (Microsoft)" : "  (teste offline)");
+        }
+    }
+
+    class Instancia
+    {
+        public string Nome = "Principal";
+        public string Versao = "1.16.5";
+        public string Loader = "vanilla"; // vanilla | fabric
+        public string Servidor = "";
+        public long SegundosJogados = 0;
+        public override string ToString()
+        {
+            return Nome + "  -  " + Versao + (Loader == "fabric" ? " + Fabric (leve)" : "");
+        }
+    }
+
+    class Config
+    {
+        public List<Conta> Contas = new List<Conta>();
+        public List<Instancia> Instancias = new List<Instancia>();
+        public int ContaAtual = 0;
+        public int InstanciaAtual = 0;
+        public bool FecharAoAbrir = true;
+        public bool MostrarSnapshots = false;
+        public bool Sons = false;
+        public string PapelDeFundo = "";
+        public string ClientIdMicrosoft = ""; // ID publico do app proprio, aprovado pela Mojang
+        public bool PresetLeveAplicado = false;
+    }
+
+    static class Cofre
+    {
+        // Protege a chave temporaria com a protecao do proprio Windows (DPAPI).
+        // Nunca guardamos senha.
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern bool CryptProtectData(ref DATA_BLOB pDataIn, string szDataDescr,
+            IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, ref DATA_BLOB pDataOut);
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern bool CryptUnprotectData(ref DATA_BLOB pDataIn, IntPtr ppszDataDescr,
+            IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, ref DATA_BLOB pDataOut);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr hMem);
+        [StructLayout(LayoutKind.Sequential)]
+        struct DATA_BLOB { public int cbData; public IntPtr pbData; }
+
+        public static string Proteger(string texto)
+        {
+            if (string.IsNullOrEmpty(texto)) return "";
+            byte[] dados = Encoding.UTF8.GetBytes(texto);
+            DATA_BLOB entrada = new DATA_BLOB();
+            DATA_BLOB saida = new DATA_BLOB();
+            entrada.cbData = dados.Length;
+            entrada.pbData = Marshal.AllocHGlobal(dados.Length);
+            try
+            {
+                Marshal.Copy(dados, 0, entrada.pbData, dados.Length);
+                if (!CryptProtectData(ref entrada, "ZIM Play", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref saida))
+                    throw new Exception("o Windows nao conseguiu proteger a chave da conta.");
+                byte[] resultado = new byte[saida.cbData];
+                Marshal.Copy(saida.pbData, resultado, 0, saida.cbData);
+                return Convert.ToBase64String(resultado);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(entrada.pbData);
+                if (saida.pbData != IntPtr.Zero) LocalFree(saida.pbData);
+            }
+        }
+        public static string Desproteger(string protegido)
+        {
+            if (string.IsNullOrEmpty(protegido)) return "";
+            byte[] dados = Convert.FromBase64String(protegido);
+            DATA_BLOB entrada = new DATA_BLOB();
+            DATA_BLOB saida = new DATA_BLOB();
+            entrada.cbData = dados.Length;
+            entrada.pbData = Marshal.AllocHGlobal(dados.Length);
+            try
+            {
+                Marshal.Copy(dados, 0, entrada.pbData, dados.Length);
+                if (!CryptUnprotectData(ref entrada, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref saida))
+                    return "";
+                byte[] resultado = new byte[saida.cbData];
+                Marshal.Copy(saida.pbData, resultado, 0, saida.cbData);
+                return Encoding.UTF8.GetString(resultado);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(entrada.pbData);
+                if (saida.pbData != IntPtr.Zero) LocalFree(saida.pbData);
+            }
+        }
+    }
+
+    // ---------- login Microsoft oficial (codigo curto) ----------
+    // Caminho oficial: Microsoft (codigo curto) -> Xbox Live -> XSTS -> Minecraft.
+    // Precisa de um aplicativo proprio registrado na Microsoft e aprovado pela
+    // Mojang (https://aka.ms/mce-reviewappid). Sem isso, o login nao funciona
+    // para nenhum launcher de terceiros - nao usamos o ID de outro programa.
+    static class ContaMicrosoft
+    {
+        public static Conta EntrarComCodigo(string clientId, Action<string, string> mostrarCodigo)
+        {
+            Dictionary<string, object> inicio = Rede.PostForm(
+                "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
+                new Dictionary<string, string> {
+                    { "client_id", clientId },
+                    { "scope", "XboxLive.signin offline_access" }
+                });
+            string codigoAparelho = J.Txt(inicio, "device_code");
+            string codigoCurto = J.Txt(inicio, "user_code");
+            string endereco = J.Txt(inicio, "verification_uri");
+            if (codigoAparelho == null)
+                throw new Exception(ExplicarErro(inicio, "a Microsoft nao aceitou comecar o login."));
+            mostrarCodigo(codigoCurto, endereco == null ? "https://www.microsoft.com/link" : endereco);
+
+            int espera = 5;
+            object intervalo = J.Pegar(inicio, "interval");
+            if (intervalo != null) int.TryParse(intervalo.ToString(), out espera);
+            DateTime limite = DateTime.Now.AddMinutes(15);
+            Dictionary<string, object> tokenMs = null;
+            while (DateTime.Now < limite)
+            {
+                Thread.Sleep(Math.Max(2, espera) * 1000);
+                Dictionary<string, object> resp = Rede.PostForm(
+                    "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
+                    new Dictionary<string, string> {
+                        { "grant_type", "urn:ietf:params:oauth:grant-type:device_code" },
+                        { "client_id", clientId },
+                        { "device_code", codigoAparelho }
+                    });
+                if (J.Txt(resp, "access_token") != null) { tokenMs = resp; break; }
+                string erro = J.Txt(resp, "error");
+                if (erro == "authorization_pending") continue;
+                if (erro == "slow_down") { espera += 2; continue; }
+                throw new Exception(ExplicarErro(resp, "o login foi cancelado ou o codigo venceu. Tente de novo."));
+            }
+            if (tokenMs == null) throw new Exception("o codigo venceu. Aperte o botao de entrar e tente de novo.");
+            return Completar(tokenMs);
+        }
+
+        public static Conta Renovar(string clientId, Conta conta)
+        {
+            string refresh = Cofre.Desproteger(conta.RefreshProtegido);
+            if (refresh.Length == 0) throw new Exception("a chave guardada venceu. Entre de novo com o codigo curto.");
+            Dictionary<string, object> resp = Rede.PostForm(
+                "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
+                new Dictionary<string, string> {
+                    { "grant_type", "refresh_token" },
+                    { "client_id", clientId },
+                    { "refresh_token", refresh },
+                    { "scope", "XboxLive.signin offline_access" }
+                });
+            if (J.Txt(resp, "access_token") == null)
+                throw new Exception(ExplicarErro(resp, "nao consegui renovar seu login. Entre de novo com o codigo curto."));
+            Conta nova = Completar(resp);
+            conta.Nome = nova.Nome; conta.Uuid = nova.Uuid; conta.SkinUrl = nova.SkinUrl;
+            conta.AccessToken = nova.AccessToken;
+            if (nova.RefreshProtegido.Length > 0) conta.RefreshProtegido = nova.RefreshProtegido;
+            return conta;
+        }
+
+        static Conta Completar(Dictionary<string, object> tokenMs)
+        {
+            string acessoMs = J.Txt(tokenMs, "access_token");
+            string refresh = J.Txt(tokenMs, "refresh_token");
+
+            // Xbox Live
+            string corpoXbox = "{\"Properties\":{\"AuthMethod\":\"RPS\",\"SiteName\":\"user.auth.xboxlive.com\",\"RpsTicket\":\"d=" +
+                acessoMs + "\"},\"RelyingParty\":\"http://auth.xboxlive.com\",\"TokenType\":\"JWT\"}";
+            Dictionary<string, object> xbox = Rede.PostJson(
+                "https://user.auth.xboxlive.com/user/authenticate", corpoXbox, null);
+            string tokenXbox = J.Txt(xbox, "Token");
+            if (tokenXbox == null) throw new Exception(ExplicarErro(xbox, "a Xbox Live nao aceitou o login. Confira se sua conta tem perfil Xbox."));
+
+            // XSTS (permissao para o Minecraft)
+            string corpoXsts = "{\"Properties\":{\"SandboxId\":\"RETAIL\",\"UserTokens\":[\"" + tokenXbox +
+                "\"]},\"RelyingParty\":\"rp://api.minecraftservices.com/\",\"TokenType\":\"JWT\"}";
+            Dictionary<string, object> xsts = Rede.PostJson(
+                "https://xsts.auth.xboxlive.com/xsts/authorize", corpoXsts, null);
+            string tokenXsts = J.Txt(xsts, "Token");
+            string uhs = null;
+            foreach (object item in J.Lista(J.Pegar(J.Obj(J.Pegar(xsts, "DisplayClaims")), "xui")))
+                uhs = J.Txt(J.Obj(item), "uhs");
+            if (tokenXsts == null || uhs == null)
+                throw new Exception(ExplicarErro(xsts, "a Xbox nao liberou o acesso ao Minecraft para esta conta."));
+
+            // Minecraft
+            Dictionary<string, object> mc = Rede.PostJson(
+                "https://api.minecraftservices.com/authentication/login_with_xbox",
+                "{\"identityToken\":\"XBL3.0 x=" + uhs + ";" + tokenXsts + "\"}", null);
+            string acessoMc = J.Txt(mc, "access_token");
+            if (acessoMc == null)
+            {
+                string corpo = J.Txt(mc, "_corpo") ?? "";
+                if (corpo.IndexOf("Invalid app registration", StringComparison.OrdinalIgnoreCase) >= 0)
+                    throw new Exception("o aplicativo do ZIM Play ainda nao foi aprovado pela Mojang. " +
+                        "Isso leva dias e nao depende de voce: assim que aprovarem, o login passa a funcionar.");
+                throw new Exception(ExplicarErro(mc, "o Minecraft nao aceitou o login."));
+            }
+
+            Dictionary<string, object> perfil = Rede.GetJson(
+                "https://api.minecraftservices.com/minecraft/profile", acessoMc);
+            string nome = J.Txt(perfil, "name");
+            if (nome == null)
+                throw new Exception("esta conta Microsoft nao tem Minecraft Java comprado. " +
+                    "Confira se entrou com a conta certa.");
+            Conta conta = new Conta();
+            conta.Nome = nome;
+            conta.Uuid = J.Txt(perfil, "id") ?? "";
+            conta.Tipo = "microsoft";
+            conta.AccessToken = acessoMc;
+            if (!string.IsNullOrEmpty(refresh)) conta.RefreshProtegido = Cofre.Proteger(refresh);
+            foreach (object item in J.Lista(J.Pegar(perfil, "skins")))
+            {
+                Dictionary<string, object> skin = J.Obj(item);
+                if (J.Txt(skin, "state") == "ACTIVE") conta.SkinUrl = J.Txt(skin, "url") ?? "";
+            }
+            return conta;
+        }
+
+        static string ExplicarErro(Dictionary<string, object> resp, string padrao)
+        {
+            string descricao = J.Txt(resp, "error_description");
+            string erro = J.Txt(resp, "error");
+            if (erro == "access_denied") return "voce cancelou o login na pagina da Microsoft.";
+            if (descricao != null && descricao.IndexOf("AADSTS700016", StringComparison.Ordinal) >= 0)
+                return "o ID do aplicativo nao foi encontrado na Microsoft. Confira o ID colado nas configuracoes.";
+            return padrao;
+        }
+
+        public static void TrocarSkin(Conta conta, string caminhoPng, bool modeloFino)
+        {
+            if (conta.Tipo != "microsoft" || string.IsNullOrEmpty(conta.AccessToken))
+                throw new Exception("entre com sua conta Microsoft primeiro para trocar a skin.");
+            string limite = "----ZIMPlay" + Guid.NewGuid().ToString("N");
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(
+                "https://api.minecraftservices.com/minecraft/profile/skins");
+            req.Method = "POST";
+            req.ContentType = "multipart/form-data; boundary=" + limite;
+            req.Headers[HttpRequestHeader.Authorization] = "Bearer " + conta.AccessToken;
+            req.UserAgent = "ZIMPlay/" + Program.VersaoLauncher;
+            using (MemoryStream ms = new MemoryStream())
+            {
+                Escrever(ms, "--" + limite + "\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n" +
+                    (modeloFino ? "slim" : "classic") + "\r\n");
+                Escrever(ms, "--" + limite + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\nContent-Type: image/png\r\n\r\n");
+                byte[] png = File.ReadAllBytes(caminhoPng);
+                ms.Write(png, 0, png.Length);
+                Escrever(ms, "\r\n--" + limite + "--\r\n");
+                byte[] corpo = ms.ToArray();
+                req.ContentLength = corpo.Length;
+                using (Stream s = req.GetRequestStream()) s.Write(corpo, 0, corpo.Length);
+            }
+            try
+            {
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) { }
+            }
+            catch (WebException ex)
+            {
+                int codigo = ex.Response == null ? 0 : (int)((HttpWebResponse)ex.Response).StatusCode;
+                throw new Exception("a Mojang nao aceitou essa skin (erro " + codigo +
+                    "). Confira se a imagem e um PNG de skin de Minecraft (64x64).");
+            }
+        }
+        static void Escrever(Stream s, string texto)
+        {
+            byte[] b = Encoding.UTF8.GetBytes(texto);
+            s.Write(b, 0, b.Length);
+        }
+    }
+
+    static class Arquivos
+    {
+        public static string LimparNome(string nome)
+        {
+            foreach (char c in Path.GetInvalidFileNameChars()) nome = nome.Replace(c, '-');
+            nome = nome.Trim();
+            return nome.Length == 0 ? "Instancia" : nome;
+        }
+        public static void CopiarPasta(string origem, string destino, Action<string> avisar)
+        {
+            Directory.CreateDirectory(destino);
+            foreach (string arquivo in Directory.GetFiles(origem))
+            {
+                string alvo = Path.Combine(destino, Path.GetFileName(arquivo));
+                if (!File.Exists(alvo)) File.Copy(arquivo, alvo);
+            }
+            foreach (string pasta in Directory.GetDirectories(origem))
+            {
+                if (avisar != null) avisar("Copiando " + Path.GetFileName(pasta) + "...");
+                CopiarPasta(pasta, Path.Combine(destino, Path.GetFileName(pasta)), avisar);
+            }
+        }
+        public static long TamanhoPasta(string pasta)
+        {
+            long total = 0;
+            if (!Directory.Exists(pasta)) return 0;
+            foreach (string f in Directory.GetFiles(pasta, "*", SearchOption.AllDirectories))
+                try { total += new FileInfo(f).Length; } catch { }
+            return total;
+        }
+        public static string TamanhoBonito(long bytes)
+        {
+            if (bytes < 1024) return bytes + " B";
+            if (bytes < 1024 * 1024) return (bytes / 1024) + " KB";
+            if (bytes < 1024L * 1024 * 1024) return (bytes / (1024 * 1024)) + " MB";
+            return (bytes / (1024.0 * 1024 * 1024)).ToString("0.0") + " GB";
+        }
+    }
+
+    class Motor
+    {
+        readonly string raiz;
+        readonly Instancia instancia;
+        readonly Conta conta;
+        readonly Action<string, int> avisar;
+        public bool Reparar = false;
+
+        public Motor(string raiz, Instancia instancia, Conta conta, Action<string, int> avisar)
+        {
+            this.raiz = raiz; this.instancia = instancia; this.conta = conta; this.avisar = avisar;
+            Directory.CreateDirectory(raiz);
+        }
+
+        public string PastaJogo
+        {
+            get
+            {
+                // A instancia Principal continua usando a pasta antiga, para
+                // nao perder os mundos de quem ja jogava na etapa 1.
+                if (instancia.Nome == "Principal") return Path.Combine(raiz, "jogo");
+                return Path.Combine(raiz, "instancias", Arquivos.LimparNome(instancia.Nome));
+            }
+        }
+
+        void BaixarConferindo(string url, string destino, string shaEsperado, string rotulo, int pct)
+        {
+            if (File.Exists(destino) && (shaEsperado == null || Rede.Sha1(destino) == shaEsperado)) return;
+            if (File.Exists(destino) && shaEsperado != null)
+                avisar("Arquivo quebrado encontrado, baixando de novo: " + Path.GetFileName(destino), pct);
+            Directory.CreateDirectory(Path.GetDirectoryName(destino));
+            avisar(rotulo, pct);
+            string tmp = destino + ".baixando";
+            using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, tmp);
+            if (shaEsperado != null && Rede.Sha1(tmp) != shaEsperado)
+            {
+                File.Delete(tmp);
+                throw new Exception("o arquivo " + Path.GetFileName(destino) + " veio quebrado no download. Tente de novo.");
+            }
+            if (File.Exists(destino)) File.Delete(destino);
+            File.Move(tmp, destino);
         }
 
         int JavaNecessario(string versao)
         {
-            // 1.16.5 e anteriores: Java 8. 1.17-1.20.4: Java 17. 1.20.5+: Java 21.
             string[] p = versao.Split('.');
-            int menor = p.Length > 1 ? int.Parse(p[1]) : 0;
-            int patch = p.Length > 2 ? int.Parse(p[2]) : 0;
+            int menor = 0, patch = 0;
+            if (p.Length > 1) int.TryParse(p[1], out menor);
+            if (p.Length > 2) int.TryParse(p[2], out patch);
             if (menor <= 16) return 8;
             if (menor < 20 || (menor == 20 && patch <= 4)) return 17;
             return 21;
@@ -268,16 +547,13 @@ namespace ZimPlay
         {
             string pasta = Path.Combine(raiz, "java", versaoJava.ToString());
             string exe = Path.Combine(pasta, "bin", "javaw.exe");
+            if (File.Exists(exe) && !Reparar) return exe;
             if (File.Exists(exe)) return exe;
             avisar("Baixando o Java " + versaoJava + " certo pra essa versao (fonte oficial Adoptium)...", 8);
             string api = "https://api.adoptium.net/v3/binary/latest/" + versaoJava +
                 "/ga/windows/x64/jre/hotspot/normal/eclipse";
             string zip = Path.Combine(raiz, "java" + versaoJava + ".zip");
-            using (WebClient wc = new WebClient())
-            {
-                wc.Headers[HttpRequestHeader.UserAgent] = "ZIMPlay/0.1";
-                wc.DownloadFile(api, zip);
-            }
+            using (WebClient wc = Rede.Novo()) wc.DownloadFile(api, zip);
             string extraido = Path.Combine(raiz, "java", "extraindo" + versaoJava);
             if (Directory.Exists(extraido)) Directory.Delete(extraido, true);
             ZipFile.ExtractToDirectory(zip, extraido);
@@ -294,79 +570,80 @@ namespace ZimPlay
         {
             if (regrasObj == null) return true;
             bool permitido = false;
-            foreach (object r in Lista(regrasObj))
+            foreach (object r in J.Lista(regrasObj))
             {
-                Dictionary<string, object> regra = Obj(r);
+                Dictionary<string, object> regra = J.Obj(r);
                 bool aplica = true;
-                object osObj;
-                if (regra.TryGetValue("os", out osObj) && osObj != null)
+                object osObj = J.Pegar(regra, "os");
+                if (osObj != null)
                 {
-                    string osNome = Txt(Obj(osObj), "name");
+                    string osNome = J.Txt(J.Obj(osObj), "name");
                     aplica = osNome == null || osNome == "windows";
                 }
-                if (aplica) permitido = Txt(regra, "action") == "allow";
+                if (aplica) permitido = J.Txt(regra, "action") == "allow";
             }
             return permitido;
         }
 
-        public Process PrepararEAbrir(string versao, string jogador)
+        public Process PrepararEAbrir()
         {
+            string versao = instancia.Versao;
             avisar("Procurando a versao " + versao + " na Mojang...", 3);
-            Dictionary<string, object> manifesto = LerJson(
-                "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json");
+            Dictionary<string, object> manifesto = J.Ler(Rede.BaixarTexto(
+                "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
             string urlVersao = null;
-            foreach (object item in Lista(manifesto["versions"]))
+            foreach (object item in J.Lista(manifesto["versions"]))
             {
-                Dictionary<string, object> v = Obj(item);
-                if (Txt(v, "id") == versao) { urlVersao = Txt(v, "url"); break; }
+                Dictionary<string, object> v = J.Obj(item);
+                if (J.Txt(v, "id") == versao) { urlVersao = J.Txt(v, "url"); break; }
             }
             if (urlVersao == null) throw new Exception("versao " + versao + " nao encontrada na lista oficial.");
 
-            Dictionary<string, object> dados = LerJson(urlVersao);
+            Dictionary<string, object> dados = J.Ler(Rede.BaixarTexto(urlVersao));
             string pastaVersao = Path.Combine(raiz, "versions", versao);
-            string pastaJogo = Path.Combine(raiz, "jogo");
+            string pastaJogo = PastaJogo;
             Directory.CreateDirectory(pastaVersao);
             Directory.CreateDirectory(pastaJogo);
+            Directory.CreateDirectory(Path.Combine(pastaJogo, "saves"));
+            Directory.CreateDirectory(Path.Combine(pastaJogo, "mods"));
+            Directory.CreateDirectory(Path.Combine(pastaJogo, "resourcepacks"));
 
-            // Cliente do jogo
-            Dictionary<string, object> cliente = Obj(Obj(dados["downloads"])["client"]);
+            Dictionary<string, object> cliente = J.Obj(J.Obj(dados["downloads"])["client"]);
             string jarJogo = Path.Combine(pastaVersao, versao + ".jar");
-            BaixarConferindo(Txt(cliente, "url"), jarJogo, Txt(cliente, "sha1"),
+            BaixarConferindo(J.Txt(cliente, "url"), jarJogo, J.Txt(cliente, "sha1"),
                 "Baixando o Minecraft " + versao + " da Mojang...", 15);
 
-            // Bibliotecas + nativas
             List<string> classpath = new List<string>();
             string pastaNativas = Path.Combine(pastaVersao, "nativas");
             Directory.CreateDirectory(pastaNativas);
-            ArrayList libs = Lista(dados["libraries"]);
+            ArrayList libs = J.Lista(dados["libraries"]);
             for (int i = 0; i < libs.Count; i++)
             {
-                Dictionary<string, object> lib = Obj(libs[i]);
-                object regras;
-                if (lib.TryGetValue("rules", out regras) && !RegraPermiteWindows(regras)) continue;
-                Dictionary<string, object> downloads = Obj(lib["downloads"]);
+                Dictionary<string, object> lib = J.Obj(libs[i]);
+                object regras = J.Pegar(lib, "rules");
+                if (regras != null && !RegraPermiteWindows(regras)) continue;
+                Dictionary<string, object> downloads = J.Obj(lib["downloads"]);
                 int pct = 20 + (int)(30.0 * i / Math.Max(1, libs.Count));
-                object artefato;
-                if (downloads.TryGetValue("artifact", out artefato) && artefato != null)
+                object artefato = J.Pegar(downloads, "artifact");
+                if (artefato != null)
                 {
-                    Dictionary<string, object> a = Obj(artefato);
+                    Dictionary<string, object> a = J.Obj(artefato);
                     string destino = Path.Combine(raiz, "libraries",
-                        Txt(a, "path").Replace('/', Path.DirectorySeparatorChar));
-                    BaixarConferindo(Txt(a, "url"), destino, Txt(a, "sha1"),
+                        J.Txt(a, "path").Replace('/', Path.DirectorySeparatorChar));
+                    BaixarConferindo(J.Txt(a, "url"), destino, J.Txt(a, "sha1"),
                         "Baixando pecas do jogo (" + (i + 1) + "/" + libs.Count + ")...", pct);
                     classpath.Add(destino);
                 }
-                object classifs;
-                if (downloads.TryGetValue("classifiers", out classifs) && classifs != null)
+                object classifs = J.Pegar(downloads, "classifiers");
+                if (classifs != null)
                 {
-                    Dictionary<string, object> c = Obj(classifs);
-                    object nat;
-                    if (c.TryGetValue("natives-windows", out nat) && nat != null)
+                    object nat = J.Pegar(J.Obj(classifs), "natives-windows");
+                    if (nat != null)
                     {
-                        Dictionary<string, object> n = Obj(nat);
+                        Dictionary<string, object> n = J.Obj(nat);
                         string destino = Path.Combine(raiz, "libraries",
-                            Txt(n, "path").Replace('/', Path.DirectorySeparatorChar));
-                        BaixarConferindo(Txt(n, "url"), destino, Txt(n, "sha1"),
+                            J.Txt(n, "path").Replace('/', Path.DirectorySeparatorChar));
+                        BaixarConferindo(J.Txt(n, "url"), destino, J.Txt(n, "sha1"),
                             "Baixando pecas do Windows...", pct);
                         using (ZipArchive zip = ZipFile.OpenRead(destino))
                             foreach (ZipArchiveEntry e in zip.Entries)
@@ -375,20 +652,23 @@ namespace ZimPlay
                     }
                 }
             }
+
+            string classePrincipal = J.Txt(dados, "mainClass");
+            if (instancia.Loader == "fabric")
+                classePrincipal = PrepararFabric(versao, classpath);
             classpath.Add(jarJogo);
 
-            // Recursos (sons, texturas, idiomas)
-            Dictionary<string, object> indice = Obj(dados["assetIndex"]);
-            string idIndice = Txt(indice, "id");
+            Dictionary<string, object> indice = J.Obj(dados["assetIndex"]);
+            string idIndice = J.Txt(indice, "id");
             string caminhoIndice = Path.Combine(raiz, "assets", "indexes", idIndice + ".json");
-            BaixarConferindo(Txt(indice, "url"), caminhoIndice, Txt(indice, "sha1"),
+            BaixarConferindo(J.Txt(indice, "url"), caminhoIndice, J.Txt(indice, "sha1"),
                 "Baixando a lista de recursos...", 55);
-            Dictionary<string, object> objetos = Obj(
-                Obj(json.DeserializeObject(File.ReadAllText(caminhoIndice)))["objects"]);
+            Dictionary<string, object> objetos = J.Obj(
+                J.Obj(J.Ser.DeserializeObject(File.ReadAllText(caminhoIndice)))["objects"]);
             int feitos = 0;
             foreach (KeyValuePair<string, object> par in objetos)
             {
-                string hash = Txt(Obj(par.Value), "hash");
+                string hash = J.Txt(J.Obj(par.Value), "hash");
                 string destino = Path.Combine(raiz, "assets", "objects",
                     hash.Substring(0, 2), hash);
                 int pct = 55 + (int)(35.0 * feitos / Math.Max(1, objetos.Count));
@@ -400,11 +680,7 @@ namespace ZimPlay
 
             string java = GarantirJava(JavaNecessario(versao));
             avisar("Abrindo o Minecraft " + versao + "...", 97);
-
-            string uuid = Guid.NewGuid().ToString("N");
-            string argumentos = MontarArgumentos(dados, versao, jogador, uuid,
-                pastaJogo, pastaNativas, classpath, idIndice);
-
+            string argumentos = MontarArgumentos(dados, classePrincipal, pastaJogo, pastaNativas, classpath, idIndice);
             ProcessStartInfo psi = new ProcessStartInfo {
                 FileName = java,
                 Arguments = argumentos,
@@ -416,39 +692,1049 @@ namespace ZimPlay
             return p;
         }
 
-        string MontarArgumentos(Dictionary<string, object> dados, string versao,
-            string jogador, string uuid, string pastaJogo, string pastaNativas,
-            List<string> classpath, string idIndice)
+        // Fabric oficial: perfil publicado pelo proprio Fabric (meta.fabricmc.net)
+        string PrepararFabric(string versao, List<string> classpath)
         {
-            StringBuilder sb = new StringBuilder();
-            sb.Append("-Xmx1536M -Djava.library.path=\"").Append(pastaNativas).Append("\" ");
-            sb.Append("-cp \"").Append(string.Join(";", classpath.ToArray())).Append("\" ");
-            sb.Append(Txt(dados, "mainClass")).Append(' ');
+            avisar("Preparando o Fabric (leve) para a " + versao + "...", 52);
+            ArrayList loaders = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(
+                "https://meta.fabricmc.net/v2/versions/loader/" + versao)));
+            string loaderVersao = null;
+            foreach (object item in loaders)
+            {
+                Dictionary<string, object> loader = J.Obj(J.Pegar(J.Obj(item), "loader"));
+                object estavel = J.Pegar(loader, "stable");
+                if (estavel != null && estavel.ToString().ToLowerInvariant() == "true")
+                { loaderVersao = J.Txt(loader, "version"); break; }
+                if (loaderVersao == null) loaderVersao = J.Txt(loader, "version");
+            }
+            if (loaderVersao == null)
+                throw new Exception("o Fabric nao tem versao para o Minecraft " + versao +
+                    ". Use a 1.16.5 para o pacote leve, ou jogue sem mods nesta versao.");
+            Dictionary<string, object> perfil = J.Ler(Rede.BaixarTexto(
+                "https://meta.fabricmc.net/v2/versions/loader/" + versao + "/" + loaderVersao + "/profile/json"));
+            foreach (object item in J.Lista(J.Pegar(perfil, "libraries")))
+            {
+                Dictionary<string, object> lib = J.Obj(item);
+                string nome = J.Txt(lib, "name");
+                string baseUrl = J.Txt(lib, "url") ?? "https://maven.fabricmc.net/";
+                if (!baseUrl.EndsWith("/")) baseUrl += "/";
+                string caminho = CaminhoMaven(nome);
+                string destino = Path.Combine(raiz, "libraries",
+                    caminho.Replace('/', Path.DirectorySeparatorChar));
+                BaixarConferindo(baseUrl + caminho, destino, null,
+                    "Baixando peca do Fabric...", 53);
+                classpath.Add(destino);
+            }
+            string classe = J.Txt(perfil, "mainClass");
+            return classe ?? "net.fabricmc.loader.impl.launch.knot.KnotClient";
+        }
 
-            string modelo = Txt(dados, "minecraftArguments");
+        public static string CaminhoMaven(string coordenada)
+        {
+            string[] p = coordenada.Split(':');
+            if (p.Length < 3) return coordenada.Replace(':', '/') + ".jar";
+            return p[0].Replace('.', '/') + "/" + p[1] + "/" + p[2] + "/" + p[1] + "-" + p[2] + ".jar";
+        }
+
+        long MemoriaTotalMB()
+        {
+            try
+            {
+                using (Process p = Process.Start(new ProcessStartInfo {
+                    FileName = "wmic", Arguments = "computersystem get TotalPhysicalMemory",
+                    UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true }))
+                {
+                    string saida = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    foreach (string linha in saida.Split('\n'))
+                    {
+                        long bytes;
+                        if (long.TryParse(linha.Trim(), out bytes) && bytes > 0)
+                            return bytes / (1024 * 1024);
+                    }
+                }
+            }
+            catch { }
+            return 4096;
+        }
+
+        string MontarArgumentos(Dictionary<string, object> dados, string classePrincipal,
+            string pastaJogo, string pastaNativas, List<string> classpath, string idIndice)
+        {
+            long totalMb = MemoriaTotalMB();
+            long xmx = totalMb <= 3072 ? 1024 : (totalMb <= 6144 ? 1536 : 2560);
+            StringBuilder sb = new StringBuilder();
+            sb.Append("-Xmx").Append(xmx).Append("M -Xms256M ");
+            sb.Append("-XX:+UseG1GC -XX:MaxGCPauseMillis=50 ");
+            sb.Append("-Djava.library.path=\"").Append(pastaNativas).Append("\" ");
+            sb.Append("-cp \"").Append(string.Join(";", classpath.ToArray())).Append("\" ");
+            sb.Append(classePrincipal).Append(' ');
+
+            string modelo = J.Txt(dados, "minecraftArguments");
             if (modelo == null)
             {
-                // Formato novo (1.13+): lista de argumentos do jogo
                 List<string> partes = new List<string>();
-                Dictionary<string, object> args = Obj(dados["arguments"]);
-                foreach (object a in Lista(args["game"]))
+                Dictionary<string, object> args = J.Obj(dados["arguments"]);
+                foreach (object a in J.Lista(args["game"]))
                     if (a is string) partes.Add((string)a);
                 modelo = string.Join(" ", partes.ToArray());
             }
+            bool microsoft = conta.Tipo == "microsoft" && !string.IsNullOrEmpty(conta.AccessToken);
+            string uuid = microsoft ? conta.Uuid : Guid.NewGuid().ToString("N");
             modelo = modelo
-                .Replace("${auth_player_name}", jogador)
-                .Replace("${version_name}", versao)
+                .Replace("${auth_player_name}", conta.Nome)
+                .Replace("${version_name}", instancia.Versao)
                 .Replace("${game_directory}", "\"" + pastaJogo + "\"")
                 .Replace("${assets_root}", "\"" + Path.Combine(raiz, "assets") + "\"")
                 .Replace("${assets_index_name}", idIndice)
                 .Replace("${auth_uuid}", uuid)
-                .Replace("${auth_access_token}", "0")
-                .Replace("${user_type}", "legacy")
+                .Replace("${auth_access_token}", microsoft ? conta.AccessToken : "0")
+                .Replace("${user_type}", microsoft ? "msa" : "legacy")
                 .Replace("${version_type}", "release")
                 .Replace("${user_properties}", "{}")
-                .Replace("${auth_session}", "0");
+                .Replace("${auth_session}", microsoft ? conta.AccessToken : "0");
             sb.Append(modelo);
+            if (!string.IsNullOrEmpty(instancia.Servidor))
+            {
+                string servidor = instancia.Servidor.Trim();
+                string porta = "25565";
+                int doisPontos = servidor.LastIndexOf(':');
+                if (doisPontos > 0)
+                {
+                    porta = servidor.Substring(doisPontos + 1);
+                    servidor = servidor.Substring(0, doisPontos);
+                }
+                sb.Append(" --server ").Append(servidor).Append(" --port ").Append(porta);
+            }
             return sb.ToString();
         }
+    }
+
+    class Janela : Form
+    {
+        ComboBox comboConta, comboInstancia, comboVersao;
+        TextBox nomeOffline, servidor;
+        Button jogar;
+        ProgressBar barra;
+        Label status, ram, tempoJogado;
+        CheckBox fecharAoAbrir, snapshots;
+        PictureBox fotoSkin;
+        Panel fundo;
+        string raiz;
+        Config config;
+        string caminhoConfig;
+        DateTime inicioSessao;
+        Instancia instanciaSessao;
+
+        static readonly Color Verde = Color.FromArgb(46, 230, 168);
+        static readonly Color FundoEscuro = Color.FromArgb(11, 18, 32);
+        static readonly Color TextoFraco = Color.FromArgb(159, 179, 200);
+        static readonly Color Azul = Color.FromArgb(125, 211, 252);
+
+        public Janela()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            raiz = Path.Combine(baseDir, "ZIMPlay-dados");
+            try { Directory.CreateDirectory(raiz); }
+            catch
+            {
+                raiz = Path.Combine(Environment.GetFolderPath(
+                    Environment.SpecialFolder.ApplicationData), "ZIMPlay-dados");
+                Directory.CreateDirectory(raiz);
+            }
+            caminhoConfig = Path.Combine(raiz, "zimplay.json");
+            config = CarregarConfig();
+
+            Text = "ZIM Play " + Program.VersaoLauncher;
+            Width = 920; Height = 680;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = FundoEscuro;
+            ForeColor = Color.White;
+            Font = new Font("Segoe UI", 11F);
+            MinimumSize = new Size(820, 600);
+
+            fundo = new Panel { Dock = DockStyle.Fill, BackColor = FundoEscuro };
+            Controls.Add(fundo);
+
+            Rotulo("ZIM Play", 28, 16, 34, true, Verde);
+            Rotulo("Minecraft Java leve, sem pesar no PC", 30, 70, 13, false, TextoFraco);
+            fotoSkin = new PictureBox {
+                Left = 820, Top = 16, Width = 64, Height = 64,
+                SizeMode = PictureBoxSizeMode.StretchImage, BackColor = Color.FromArgb(20, 32, 54)
+            };
+            fundo.Controls.Add(fotoSkin);
+            Rotulo("Seu personagem", 806, 84, 9, false, TextoFraco);
+
+            Rotulo("Conta:", 30, 108, 11, false, Color.White);
+            comboConta = Caixa(30, 134, 330);
+            comboConta.SelectedIndexChanged += delegate { TrocarConta(); };
+            Botao("Entrar com Microsoft", 370, 132, 190, delegate { EntrarMicrosoft(); });
+            Botao("Contas", 570, 132, 110, delegate { GerenciarContas(); });
+
+            Rotulo("Nome no teste offline (sem conta Microsoft):", 30, 176, 10, false, TextoFraco);
+            nomeOffline = new TextBox { Left = 30, Top = 200, Width = 330, Font = new Font("Segoe UI", 12F) };
+            fundo.Controls.Add(nomeOffline);
+            Botao("Trocar skin", 370, 198, 150, delegate { TrocarSkin(); });
+
+            Rotulo("Instancia (cada uma com seus mundos e mods):", 30, 240, 11, false, Color.White);
+            comboInstancia = Caixa(30, 266, 430);
+            comboInstancia.SelectedIndexChanged += delegate { TrocarInstancia(); };
+            Botao("Nova", 470, 264, 90, delegate { NovaInstancia(); });
+            Botao("Importar", 570, 264, 110, delegate { Importar(); });
+            Botao("Backup de mundo", 690, 264, 170, delegate { BackupMundo(); });
+
+            Rotulo("Versao do Minecraft (as leves pro seu PC vem primeiro):", 30, 308, 11, false, Color.White);
+            comboVersao = Caixa(30, 334, 430);
+            comboVersao.Items.AddRange(new object[] {
+                "1.16.5  - leve, otima pro Windows 7",
+                "1.12.2  - leve, classica dos mods",
+                "1.8.9   - a mais leve de todas"
+            });
+            comboVersao.SelectedIndexChanged += delegate { TrocarVersao(); };
+            snapshots = new CheckBox {
+                Text = "Mostrar versoes de teste (snapshots)",
+                Left = 470, Top = 338, Width = 300, ForeColor = Color.White,
+                Checked = config.MostrarSnapshots
+            };
+            snapshots.CheckedChanged += delegate {
+                config.MostrarSnapshots = snapshots.Checked; SalvarConfig();
+                if (snapshots.Checked) CarregarVersoesDaMojang();
+            };
+            fundo.Controls.Add(snapshots);
+
+            Rotulo("Servidor favorito (opcional, entra direto):", 30, 376, 10, false, TextoFraco);
+            servidor = new TextBox { Left = 30, Top = 400, Width = 430, Font = new Font("Segoe UI", 12F) };
+            servidor.TextChanged += delegate {
+                InstanciaAtual().Servidor = servidor.Text.Trim(); SalvarConfig();
+            };
+            fundo.Controls.Add(servidor);
+            tempoJogado = Rotulo("", 470, 404, 10, false, TextoFraco);
+
+            jogar = new Button {
+                Text = "JOGAR", Left = 30, Top = 444, Width = 830, Height = 84,
+                Font = new Font("Segoe UI", 30F, FontStyle.Bold),
+                BackColor = Verde, ForeColor = Color.FromArgb(6, 32, 24),
+                FlatStyle = FlatStyle.Flat
+            };
+            jogar.FlatAppearance.BorderSize = 0;
+            jogar.Click += delegate { Comecar(false); };
+            fundo.Controls.Add(jogar);
+
+            // Botoes das etapas 3 e 4 (ligados nas proximas atualizacoes desta leva)
+            Botao("Deixar leve (FPS)", 30, 540, 170, delegate { DeixarLeve(); });
+            Botao("Loja de mods", 210, 540, 150, delegate { LojaMods(); });
+            Botao("Mods e reparo", 370, 540, 150, delegate { ModsEReparo(); });
+            Botao("Visual", 530, 540, 110, delegate { Visual(); });
+            Botao("Atualizar", 650, 540, 130, delegate { Atualizar(); });
+
+            fecharAoAbrir = new CheckBox {
+                Text = "Fechar o ZIM Play quando o jogo abrir (libera memoria)",
+                Left = 30, Top = 584, Width = 520, Checked = config.FecharAoAbrir,
+                ForeColor = Color.White
+            };
+            fecharAoAbrir.CheckedChanged += delegate {
+                config.FecharAoAbrir = fecharAoAbrir.Checked; SalvarConfig();
+            };
+            fundo.Controls.Add(fecharAoAbrir);
+
+            barra = new ProgressBar { Left = 30, Top = 612, Width = 830, Height = 20, Minimum = 0, Maximum = 100 };
+            fundo.Controls.Add(barra);
+            status = Rotulo("Pronto. Escolha a conta, a instancia e aperte JOGAR.", 30, 638, 10, false, TextoFraco);
+            ram = Rotulo("", 600, 638, 9, false, TextoFraco);
+
+            RecarregarCombos();
+            AplicarPapelDeFundo();
+            AtualizarRam();
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 2000 };
+            t.Tick += delegate { AtualizarRam(); };
+            t.Start();
+            if (config.MostrarSnapshots) CarregarVersoesDaMojang();
+        }
+
+        // ----- pecinhas da tela -----
+        Label Rotulo(string texto, int x, int y, float tam, bool negrito, Color cor)
+        {
+            Label l = new Label {
+                Text = texto, Left = x, Top = y, AutoSize = true,
+                Font = new Font("Segoe UI", tam, negrito ? FontStyle.Bold : FontStyle.Regular),
+                ForeColor = cor, BackColor = Color.Transparent
+            };
+            fundo.Controls.Add(l);
+            return l;
+        }
+        ComboBox Caixa(int x, int y, int largura)
+        {
+            ComboBox c = new ComboBox {
+                Left = x, Top = y, Width = largura,
+                DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 12F)
+            };
+            fundo.Controls.Add(c);
+            return c;
+        }
+        Button Botao(string texto, int x, int y, int largura, EventHandler clique)
+        {
+            Button b = new Button {
+                Text = texto, Left = x, Top = y, Width = largura, Height = 34,
+                Font = new Font("Segoe UI", 11F),
+                BackColor = Color.FromArgb(20, 42, 66), ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+            b.FlatAppearance.BorderColor = Verde;
+            b.Click += clique;
+            fundo.Controls.Add(b);
+            return b;
+        }
+        void SomClique()
+        {
+            if (config.Sons) System.Media.SystemSounds.Asterisk.Play();
+        }
+        void Avisar(string texto, int pct)
+        {
+            if (IsDisposed) return;
+            BeginInvoke((MethodInvoker)delegate {
+                status.Text = texto;
+                if (pct >= 0) barra.Value = Math.Max(0, Math.Min(100, pct));
+            });
+        }
+        void AtualizarRam()
+        {
+            long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
+            ram.Text = "ZIM Play: " + mb + " MB de RAM (meta < 50)";
+        }
+        void Erro(string titulo, Exception ex)
+        {
+            MessageBox.Show(titulo + "\n\nMotivo: " + ex.Message +
+                "\n\nSeus mundos nao foram apagados.",
+                "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        // ----- configuracao -----
+        Config CarregarConfig()
+        {
+            try
+            {
+                if (File.Exists(caminhoConfig))
+                {
+                    Config c = J.Ser.Deserialize<Config>(File.ReadAllText(caminhoConfig));
+                    if (c != null && c.Contas.Count > 0 && c.Instancias.Count > 0) return c;
+                }
+            }
+            catch { }
+            Config novo = new Config();
+            novo.Contas.Add(new Conta());
+            novo.Instancias.Add(new Instancia());
+            return novo;
+        }
+        void SalvarConfig()
+        {
+            try { File.WriteAllText(caminhoConfig, J.Ser.Serialize(config)); }
+            catch { }
+        }
+        Conta ContaAtual()
+        {
+            int i = Math.Max(0, Math.Min(config.ContaAtual, config.Contas.Count - 1));
+            return config.Contas[i];
+        }
+        Instancia InstanciaAtual()
+        {
+            int i = Math.Max(0, Math.Min(config.InstanciaAtual, config.Instancias.Count - 1));
+            return config.Instancias[i];
+        }
+        void RecarregarCombos()
+        {
+            comboConta.Items.Clear();
+            foreach (Conta c in config.Contas) comboConta.Items.Add(c);
+            comboConta.SelectedIndex = Math.Max(0, Math.Min(config.ContaAtual, config.Contas.Count - 1));
+            comboInstancia.Items.Clear();
+            foreach (Instancia i in config.Instancias) comboInstancia.Items.Add(i);
+            comboInstancia.SelectedIndex = Math.Max(0, Math.Min(config.InstanciaAtual, config.Instancias.Count - 1));
+            nomeOffline.Text = ContaAtual().Tipo == "offline" ? ContaAtual().Nome : "";
+            nomeOffline.Enabled = ContaAtual().Tipo == "offline";
+            servidor.Text = InstanciaAtual().Servidor;
+            SelecionarVersaoNaCaixa(InstanciaAtual().Versao);
+            AtualizarTempoJogado();
+            MostrarSkin();
+        }
+        void SelecionarVersaoNaCaixa(string versao)
+        {
+            for (int i = 0; i < comboVersao.Items.Count; i++)
+                if (comboVersao.Items[i].ToString().StartsWith(versao + " ") ||
+                    comboVersao.Items[i].ToString() == versao)
+                { comboVersao.SelectedIndex = i; return; }
+            comboVersao.Items.Insert(0, versao);
+            comboVersao.SelectedIndex = 0;
+        }
+        string VersaoDaCaixa()
+        {
+            if (comboVersao.SelectedItem == null) return InstanciaAtual().Versao;
+            string s = comboVersao.SelectedItem.ToString();
+            int espaco = s.IndexOf(' ');
+            return espaco > 0 ? s.Substring(0, espaco) : s;
+        }
+        void AtualizarTempoJogado()
+        {
+            long seg = InstanciaAtual().SegundosJogados;
+            tempoJogado.Text = seg < 60 ? "Tempo jogado aqui: comecando agora" :
+                "Tempo jogado aqui: " + (seg / 3600) + "h " + ((seg % 3600) / 60) + "min";
+        }
+        void TrocarConta()
+        {
+            if (comboConta.SelectedIndex < 0) return;
+            config.ContaAtual = comboConta.SelectedIndex;
+            nomeOffline.Text = ContaAtual().Tipo == "offline" ? ContaAtual().Nome : "";
+            nomeOffline.Enabled = ContaAtual().Tipo == "offline";
+            SalvarConfig();
+            MostrarSkin();
+        }
+        void TrocarInstancia()
+        {
+            if (comboInstancia.SelectedIndex < 0) return;
+            config.InstanciaAtual = comboInstancia.SelectedIndex;
+            servidor.Text = InstanciaAtual().Servidor;
+            SelecionarVersaoNaCaixa(InstanciaAtual().Versao);
+            AtualizarTempoJogado();
+            SalvarConfig();
+        }
+        void TrocarVersao()
+        {
+            if (comboVersao.SelectedIndex < 0) return;
+            InstanciaAtual().Versao = VersaoDaCaixa();
+            SalvarConfig();
+            RecarregarInstancias();
+        }
+        void RecarregarInstancias()
+        {
+            int atual = config.InstanciaAtual;
+            comboInstancia.Items.Clear();
+            foreach (Instancia i in config.Instancias) comboInstancia.Items.Add(i);
+            comboInstancia.SelectedIndex = Math.Max(0, Math.Min(atual, config.Instancias.Count - 1));
+        }
+
+        void CarregarVersoesDaMojang()
+        {
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    Dictionary<string, object> manifesto = J.Ler(Rede.BaixarTexto(
+                        "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
+                    List<string> versoes = new List<string>();
+                    foreach (object item in J.Lista(manifesto["versions"]))
+                    {
+                        Dictionary<string, object> v = J.Obj(item);
+                        string tipo = J.Txt(v, "type");
+                        if (tipo == "release" || (config.MostrarSnapshots && tipo == "snapshot"))
+                            versoes.Add(J.Txt(v, "id"));
+                        if (versoes.Count >= 80) break;
+                    }
+                    BeginInvoke((MethodInvoker)delegate {
+                        string escolhida = InstanciaAtual().Versao;
+                        comboVersao.Items.Clear();
+                        comboVersao.Items.Add("1.16.5  - leve, otima pro Windows 7");
+                        comboVersao.Items.Add("1.12.2  - leve, classica dos mods");
+                        comboVersao.Items.Add("1.8.9   - a mais leve de todas");
+                        foreach (string v in versoes)
+                            if (v != "1.16.5" && v != "1.12.2" && v != "1.8.9")
+                                comboVersao.Items.Add(v);
+                        SelecionarVersaoNaCaixa(escolhida);
+                        Avisar("Lista de versoes atualizada direto da Mojang. No Windows 7, va ate a 1.16.5.", -1);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Avisar("Nao consegui buscar a lista de versoes: " + ex.Message, -1);
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        // ----- conta Microsoft -----
+        void EntrarMicrosoft()
+        {
+            SomClique();
+            string clientId = config.ClientIdMicrosoft;
+            string doAmbiente = Environment.GetEnvironmentVariable("ZIMPLAY_MS_CLIENT_ID");
+            if (!string.IsNullOrEmpty(doAmbiente)) clientId = doAmbiente;
+            if (string.IsNullOrEmpty(clientId))
+            {
+                DialogResult r = MessageBox.Show(
+                    "Para entrar com a conta Microsoft, o ZIM Play precisa de um aplicativo proprio " +
+                    "registrado na Microsoft e aprovado pela Mojang. Isso e regra da Microsoft para " +
+                    "todo launcher de terceiros, e a aprovacao leva dias.\n\n" +
+                    "Sua senha nunca passa pelo ZIM Play: o login acontece na pagina da Microsoft, " +
+                    "com um codigo curto.\n\n" +
+                    "Quer colar agora o ID do aplicativo (se ja tiver um aprovado)?\n" +
+                    "Se nao tiver, aperte Nao e continue no teste offline por enquanto.",
+                    "Conta Microsoft", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r != DialogResult.Yes) return;
+                string colado = PerguntarTexto("ID do aplicativo Microsoft",
+                    "Cole aqui o ID publico do aplicativo aprovado pela Mojang:");
+                if (string.IsNullOrEmpty(colado)) return;
+                config.ClientIdMicrosoft = colado.Trim();
+                SalvarConfig();
+                clientId = config.ClientIdMicrosoft;
+            }
+            string idFinal = clientId;
+            Avisar("Pedindo um codigo curto para a Microsoft...", 5);
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    Conta conta = ContaMicrosoft.EntrarComCodigo(idFinal, delegate(string codigo, string endereco) {
+                        BeginInvoke((MethodInvoker)delegate {
+                            try { Clipboard.SetText(codigo); } catch { }
+                            MessageBox.Show(
+                                "Seu codigo curto e:\n\n        " + codigo + "\n\n" +
+                                "Ele ja foi copiado. Vou abrir a pagina da Microsoft: cole o codigo, " +
+                                "entre com sua conta la (a senha fica so na Microsoft) e volte aqui.\n\n" +
+                                "Pode fazer pelo celular tambem: " + endereco,
+                                "Entrar com Microsoft", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            try { Process.Start(endereco); } catch { }
+                        });
+                    });
+                    BeginInvoke((MethodInvoker)delegate {
+                        config.Contas.Add(conta);
+                        config.ContaAtual = config.Contas.Count - 1;
+                        SalvarConfig();
+                        RecarregarCombos();
+                        Avisar("Bem-vindo, " + conta.Nome + "! Conta Microsoft ligada.", 100);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate {
+                        Avisar("Login nao deu certo: " + ex.Message, -1);
+                        Erro("Nao consegui entrar com a conta Microsoft.", ex);
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        void GerenciarContas()
+        {
+            SomClique();
+            List<string> opcoes = new List<string>();
+            foreach (Conta c in config.Contas) opcoes.Add(c.ToString());
+            opcoes.Add("+ Nova conta de teste offline");
+            if (config.Contas.Count > 1) opcoes.Add("Apagar a conta escolhida na tela");
+            int escolha = EscolherDaLista("Contas", "Escolha uma conta para usar:", opcoes);
+            if (escolha < 0) return;
+            if (escolha < config.Contas.Count)
+            {
+                config.ContaAtual = escolha;
+            }
+            else if (opcoes[escolha].StartsWith("+"))
+            {
+                string nome = PerguntarTexto("Nova conta de teste", "Nome no jogo (teste offline):");
+                if (string.IsNullOrEmpty(nome)) return;
+                config.Contas.Add(new Conta { Nome = nome.Trim() });
+                config.ContaAtual = config.Contas.Count - 1;
+            }
+            else
+            {
+                if (MessageBox.Show("Apagar a conta \"" + ContaAtual().Nome + "\" deste launcher?\n" +
+                    "Isso nao apaga a conta na Microsoft nem os mundos.",
+                    "Contas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                config.Contas.RemoveAt(config.ContaAtual);
+                config.ContaAtual = 0;
+            }
+            SalvarConfig();
+            RecarregarCombos();
+        }
+
+        void MostrarSkin()
+        {
+            Conta conta = ContaAtual();
+            if (conta.Tipo != "microsoft" || string.IsNullOrEmpty(conta.SkinUrl))
+            {
+                fotoSkin.Image = null;
+                return;
+            }
+            string url = conta.SkinUrl;
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    using (WebClient wc = Rede.Novo())
+                    {
+                        byte[] dados = wc.DownloadData(url);
+                        using (MemoryStream ms = new MemoryStream(dados))
+                        using (Bitmap skin = new Bitmap(ms))
+                        {
+                            Bitmap rosto = new Bitmap(64, 64);
+                            using (Graphics g = Graphics.FromImage(rosto))
+                            {
+                                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                                g.DrawImage(skin, new Rectangle(0, 0, 64, 64), new Rectangle(8, 8, 8, 8), GraphicsUnit.Pixel);
+                                if (skin.Width >= 64 && skin.Height >= 64)
+                                    g.DrawImage(skin, new Rectangle(0, 0, 64, 64), new Rectangle(40, 8, 8, 8), GraphicsUnit.Pixel);
+                            }
+                            BeginInvoke((MethodInvoker)delegate { fotoSkin.Image = rosto; });
+                        }
+                    }
+                }
+                catch { }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        void TrocarSkin()
+        {
+            SomClique();
+            if (ContaAtual().Tipo != "microsoft")
+            {
+                MessageBox.Show("A skin so existe na conta Microsoft de verdade.\n" +
+                    "Entre com sua conta primeiro, ai da para trocar a roupa do personagem aqui, sem site em ingles.",
+                    "Trocar skin", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (OpenFileDialog dlg = new OpenFileDialog {
+                Title = "Escolha a imagem PNG da skin (64x64)",
+                Filter = "Imagem PNG|*.png" })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                bool fino = MessageBox.Show("O modelo do seu personagem e o fino (bracos fininhos)?\n" +
+                    "Sim = fino. Nao = classico.",
+                    "Trocar skin", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                string caminho = dlg.FileName;
+                Thread th = new Thread((ThreadStart)delegate {
+                    try
+                    {
+                        GarantirLoginValido();
+                        ContaMicrosoft.TrocarSkin(ContaAtual(), caminho, fino);
+                        BeginInvoke((MethodInvoker)delegate {
+                            Avisar("Skin trocada! Pode demorar um pouquinho para aparecer no jogo.", 100);
+                            MostrarSkin();
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui trocar a skin.", ex); });
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+            }
+        }
+
+        void GarantirLoginValido()
+        {
+            Conta conta = ContaAtual();
+            if (conta.Tipo != "microsoft") return;
+            if (!string.IsNullOrEmpty(conta.AccessToken)) return;
+            string clientId = config.ClientIdMicrosoft;
+            string doAmbiente = Environment.GetEnvironmentVariable("ZIMPLAY_MS_CLIENT_ID");
+            if (!string.IsNullOrEmpty(doAmbiente)) clientId = doAmbiente;
+            if (string.IsNullOrEmpty(clientId))
+                throw new Exception("falta o ID do aplicativo Microsoft aprovado pela Mojang. " +
+                    "Aperte \"Entrar com Microsoft\" para ver a explicacao.");
+            ContaMicrosoft.Renovar(clientId, conta);
+            SalvarConfig();
+        }
+
+        // ----- instancias, importar, backup -----
+        string PastaDaInstancia(Instancia instancia)
+        {
+            if (instancia.Nome == "Principal") return Path.Combine(raiz, "jogo");
+            return Path.Combine(raiz, "instancias", Arquivos.LimparNome(instancia.Nome));
+        }
+
+        void NovaInstancia()
+        {
+            SomClique();
+            string nome = PerguntarTexto("Nova instancia",
+                "Nome da instancia (ex.: Mods leves, Mundo do amigo):");
+            if (string.IsNullOrEmpty(nome)) return;
+            nome = nome.Trim();
+            foreach (Instancia i in config.Instancias)
+                if (string.Equals(i.Nome, nome, StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show("Ja existe uma instancia com esse nome.", "ZIM Play");
+                    return;
+                }
+            Instancia nova = new Instancia { Nome = nome, Versao = VersaoDaCaixa() };
+            config.Instancias.Add(nova);
+            config.InstanciaAtual = config.Instancias.Count - 1;
+            Directory.CreateDirectory(PastaDaInstancia(nova));
+            SalvarConfig();
+            RecarregarCombos();
+            Avisar("Instancia \"" + nome + "\" criada, separada das outras.", -1);
+        }
+
+        void Importar()
+        {
+            SomClique();
+            List<string> opcoes = new List<string> {
+                "Importar mundos e ajustes do Minecraft oficial ou do Prism",
+                "Importar uma instancia exportada do ZIM Play (.zip)",
+                "Exportar esta instancia (.zip) para guardar ou passar pra um amigo"
+            };
+            int escolha = EscolherDaLista("Importar e exportar", "O que voce quer fazer?", opcoes);
+            if (escolha == 0) ImportarDeOutroLauncher();
+            else if (escolha == 1) ImportarZip();
+            else if (escolha == 2) ExportarZip();
+        }
+
+        void ImportarDeOutroLauncher()
+        {
+            MessageBox.Show("Escolha a pasta do outro launcher:\n\n" +
+                "- Oficial: a pasta .minecraft\n" +
+                "- Prism: a pasta da instancia (a que tem .minecraft dentro)\n\n" +
+                "Vou copiar mundos, ajustes, texturas e mods para esta instancia, sem apagar nada de la.",
+                "Importar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog {
+                Description = "Escolha a pasta .minecraft ou a pasta da instancia do Prism" })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                string origem = dlg.SelectedPath;
+                string dentro = Path.Combine(origem, ".minecraft");
+                if (Directory.Exists(dentro)) origem = dentro;
+                if (!Directory.Exists(Path.Combine(origem, "saves")) &&
+                    !File.Exists(Path.Combine(origem, "options.txt")))
+                {
+                    MessageBox.Show("Nessa pasta nao achei mundos nem ajustes do Minecraft.\n" +
+                        "Confira se escolheu a pasta certa.", "Importar",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                string destino = PastaDaInstancia(InstanciaAtual());
+                Thread th = new Thread((ThreadStart)delegate {
+                    try
+                    {
+                        foreach (string parte in new string[] { "saves", "resourcepacks", "mods", "shaderpacks", "config" })
+                        {
+                            string de = Path.Combine(origem, parte);
+                            if (Directory.Exists(de))
+                                Arquivos.CopiarPasta(de, Path.Combine(destino, parte),
+                                    delegate(string t) { Avisar(t, 50); });
+                        }
+                        foreach (string arquivo in new string[] { "options.txt", "servers.dat" })
+                        {
+                            string de = Path.Combine(origem, arquivo);
+                            string para = Path.Combine(destino, arquivo);
+                            if (File.Exists(de) && !File.Exists(para)) File.Copy(de, para);
+                        }
+                        Avisar("Importacao pronta! Seus mundos ja estao nesta instancia.", 100);
+                    }
+                    catch (Exception ex)
+                    {
+                        BeginInvoke((MethodInvoker)delegate { Erro("A importacao nao deu certo.", ex); });
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+            }
+        }
+
+        void ExportarZip()
+        {
+            using (SaveFileDialog dlg = new SaveFileDialog {
+                Title = "Guardar a instancia exportada",
+                Filter = "Arquivo ZIP|*.zip",
+                FileName = Arquivos.LimparNome(InstanciaAtual().Nome) + ".zip" })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                string destino = dlg.FileName;
+                string origem = PastaDaInstancia(InstanciaAtual());
+                Thread th = new Thread((ThreadStart)delegate {
+                    try
+                    {
+                        Avisar("Empacotando a instancia...", 40);
+                        if (File.Exists(destino)) File.Delete(destino);
+                        ZipFile.CreateFromDirectory(origem, destino);
+                        Avisar("Instancia exportada: " + destino, 100);
+                    }
+                    catch (Exception ex)
+                    {
+                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui exportar.", ex); });
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+            }
+        }
+
+        void ImportarZip()
+        {
+            using (OpenFileDialog dlg = new OpenFileDialog {
+                Title = "Escolha a instancia exportada (.zip)",
+                Filter = "Arquivo ZIP|*.zip" })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                string nome = PerguntarTexto("Importar instancia", "Nome da nova instancia:");
+                if (string.IsNullOrEmpty(nome)) return;
+                Instancia nova = new Instancia { Nome = nome.Trim(), Versao = VersaoDaCaixa() };
+                string destino = PastaDaInstancia(nova);
+                string zip = dlg.FileName;
+                Thread th = new Thread((ThreadStart)delegate {
+                    try
+                    {
+                        Avisar("Desempacotando a instancia...", 40);
+                        Directory.CreateDirectory(destino);
+                        ZipFile.ExtractToDirectory(zip, destino);
+                        BeginInvoke((MethodInvoker)delegate {
+                            config.Instancias.Add(nova);
+                            config.InstanciaAtual = config.Instancias.Count - 1;
+                            SalvarConfig();
+                            RecarregarCombos();
+                            Avisar("Instancia importada: " + nova.Nome, 100);
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui importar esse zip.", ex); });
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+            }
+        }
+
+        void BackupMundo()
+        {
+            SomClique();
+            string pastaSaves = Path.Combine(PastaDaInstancia(InstanciaAtual()), "saves");
+            if (!Directory.Exists(pastaSaves) || Directory.GetDirectories(pastaSaves).Length == 0)
+            {
+                MessageBox.Show("Ainda nao tem mundo nesta instancia.\n" +
+                    "Jogue um pouquinho, crie um mundo, e volte aqui para fazer o backup.",
+                    "Backup de mundo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            List<string> mundos = new List<string>();
+            foreach (string pasta in Directory.GetDirectories(pastaSaves))
+                mundos.Add(Path.GetFileName(pasta) + "  (" +
+                    Arquivos.TamanhoBonito(Arquivos.TamanhoPasta(pasta)) + ")");
+            int escolha = EscolherDaLista("Backup de mundo",
+                "Escolha o mundo para copiar com seguranca:", mundos);
+            if (escolha < 0) return;
+            string nomeMundo = Path.GetFileName(Directory.GetDirectories(pastaSaves)[escolha]);
+            string pastaBackup = Path.Combine(raiz, "backups");
+            Directory.CreateDirectory(pastaBackup);
+            string destino = Path.Combine(pastaBackup,
+                Arquivos.LimparNome(nomeMundo) + "-" + DateTime.Now.ToString("yyyy-MM-dd-HHmm") + ".zip");
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    Avisar("Fazendo backup do mundo " + nomeMundo + "...", 40);
+                    ZipFile.CreateFromDirectory(Path.Combine(pastaSaves, nomeMundo), destino);
+                    Avisar("Backup pronto: " + destino, 100);
+                    BeginInvoke((MethodInvoker)delegate {
+                        MessageBox.Show("Backup pronto!\n\n" + destino +
+                            "\n\nSe um mod quebrar seu mundo, esse arquivo guarda ele do jeitinho de agora.",
+                            "Backup de mundo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate { Erro("O backup nao deu certo.", ex); });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        // ----- jogar -----
+        void Comecar(bool reparo)
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            instancia.Versao = VersaoDaCaixa();
+            instancia.Servidor = servidor.Text.Trim();
+            Conta conta = ContaAtual();
+            if (conta.Tipo == "offline")
+            {
+                string nome = nomeOffline.Text.Trim();
+                conta.Nome = nome.Length == 0 ? "Jogador" : nome;
+            }
+            SalvarConfig();
+            if (instancia.Versao.CompareTo("1.16.5") > 0 && Environment.OSVersion.Version.Major < 10)
+            {
+                DialogResult r = MessageBox.Show(
+                    "No Windows 7, o Minecraft vai bem ate a 1.16.5. A versao " + instancia.Versao +
+                    " pede Java e Windows mais novos e pode nem abrir aqui.\n\nQuer tentar mesmo assim?",
+                    "Windows 7", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (r != DialogResult.Yes) return;
+            }
+            jogar.Enabled = false;
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    GarantirLoginValido();
+                    List<string> avisosMods = ConferirMods(instancia);
+                    if (avisosMods.Count > 0)
+                    {
+                        bool continuar = true;
+                        ManualResetEvent respondeu = new ManualResetEvent(false);
+                        BeginInvoke((MethodInvoker)delegate {
+                            DialogResult r = MessageBox.Show(
+                                "Achei possivel problema nos mods:\n\n- " +
+                                string.Join("\n- ", avisosMods.ToArray()) +
+                                "\n\nQuer abrir o jogo mesmo assim?",
+                                "Aviso de mod", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                            continuar = r == DialogResult.Yes;
+                            respondeu.Set();
+                        });
+                        respondeu.WaitOne();
+                        if (!continuar)
+                        {
+                            BeginInvoke((MethodInvoker)delegate { jogar.Enabled = true; });
+                            Avisar("Jogo nao aberto. Arrume os mods e tente de novo.", -1);
+                            return;
+                        }
+                    }
+                    Motor motor = new Motor(raiz, instancia, conta, Avisar);
+                    motor.Reparar = reparo;
+                    Process jogo = motor.PrepararEAbrir();
+                    inicioSessao = DateTime.Now;
+                    instanciaSessao = instancia;
+                    Avisar("Jogo aberto. Bom jogo!", 100);
+                    BeginInvoke((MethodInvoker)delegate {
+                        jogar.Enabled = true;
+                        if (fecharAoAbrir.Checked)
+                        {
+                            // Some da tela e encolhe na memoria, mas fica de olho
+                            // para contar o tempo jogado. Ao fechar o jogo, fecha junto.
+                            Hide();
+                            EncolherMemoria();
+                        }
+                    });
+                    jogo.WaitForExit();
+                    long segundos = (long)(DateTime.Now - inicioSessao).TotalSeconds;
+                    if (segundos > 5 && instanciaSessao != null)
+                    {
+                        instanciaSessao.SegundosJogados += segundos;
+                        SalvarConfig();
+                    }
+                    BeginInvoke((MethodInvoker)delegate {
+                        AtualizarTempoJogado();
+                        if (fecharAoAbrir.Checked) Close();
+                        else Avisar("Jogo fechado. Tempo jogado guardado.", -1);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Avisar("Deu ruim: " + ex.Message, -1);
+                    BeginInvoke((MethodInvoker)delegate {
+                        jogar.Enabled = true;
+                        Show();
+                        Erro("Nao consegui abrir o jogo.", ex);
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        [DllImport("psapi.dll")]
+        static extern bool EmptyWorkingSet(IntPtr hProcess);
+        void EncolherMemoria()
+        {
+            try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+            GC.Collect();
+        }
+
+        List<string> ConferirMods(Instancia instancia)
+        {
+            List<string> avisos = new List<string>();
+            string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
+            if (!Directory.Exists(pastaMods)) return avisos;
+            HashSet<string> ids = new HashSet<string>();
+            foreach (string jar in Directory.GetFiles(pastaMods, "*.jar"))
+            {
+                try
+                {
+                    using (ZipArchive zip = ZipFile.OpenRead(jar))
+                    {
+                        ZipArchiveEntry entrada = zip.GetEntry("fabric.mod.json");
+                        if (entrada == null) continue;
+                        string texto;
+                        using (StreamReader sr = new StreamReader(entrada.Open(), Encoding.UTF8))
+                            texto = sr.ReadToEnd();
+                        Dictionary<string, object> mod = J.Ler(texto);
+                        string id = J.Txt(mod, "id");
+                        if (id != null && !ids.Add(id))
+                            avisos.Add("dois mods iguais (" + id + "). Apague um deles na pasta mods.");
+                        Dictionary<string, object> depende = J.Obj(J.Pegar(mod, "depends"));
+                        string mc = J.Txt(depende, "minecraft");
+                        if (mc != null && mc.IndexOf(instancia.Versao, StringComparison.Ordinal) < 0 &&
+                            mc.IndexOf("*", StringComparison.Ordinal) < 0 &&
+                            mc.IndexOf(">=", StringComparison.Ordinal) < 0 &&
+                            mc.IndexOf("~", StringComparison.Ordinal) < 0)
+                            avisos.Add(Path.GetFileName(jar) + " pede Minecraft " + mc +
+                                ", mas esta instancia e " + instancia.Versao + ".");
+                    }
+                }
+                catch
+                {
+                    avisos.Add(Path.GetFileName(jar) + " parece quebrado (nao consegui ler o arquivo).");
+                }
+            }
+            return avisos;
+        }
+
+        // ----- janelinhas de ajuda -----
+        string PerguntarTexto(string titulo, string pergunta)
+        {
+            using (Form f = new Form {
+                Text = titulo, Width = 460, Height = 190,
+                StartPosition = FormStartPosition.CenterParent,
+                BackColor = FundoEscuro, ForeColor = Color.White,
+                Font = new Font("Segoe UI", 11F), FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false, MinimizeBox = false })
+            {
+                Label l = new Label { Text = pergunta, Left = 16, Top = 14, Width = 420, Height = 44 };
+                TextBox t = new TextBox { Left = 16, Top = 62, Width = 420, Font = new Font("Segoe UI", 12F) };
+                Button ok = new Button { Text = "OK", Left = 256, Top = 104, Width = 84, Height = 34, DialogResult = DialogResult.OK };
+                Button cancelar = new Button { Text = "Cancelar", Left = 352, Top = 104, Width = 84, Height = 34, DialogResult = DialogResult.Cancel };
+                f.Controls.AddRange(new Control[] { l, t, ok, cancelar });
+                f.AcceptButton = ok;
+                f.CancelButton = cancelar;
+                return f.ShowDialog(this) == DialogResult.OK ? t.Text : null;
+            }
+        }
+
+        int EscolherDaLista(string titulo, string pergunta, List<string> opcoes)
+        {
+            using (Form f = new Form {
+                Text = titulo, Width = 620, Height = 460,
+                StartPosition = FormStartPosition.CenterParent,
+                BackColor = FundoEscuro, ForeColor = Color.White,
+                Font = new Font("Segoe UI", 11F), FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false, MinimizeBox = false })
+            {
+                Label l = new Label { Text = pergunta, Left = 16, Top = 12, Width = 580, Height = 28 };
+                ListBox lista = new ListBox {
+                    Left = 16, Top = 46, Width = 580, Height = 320,
+                    Font = new Font("Segoe UI", 12F),
+                    BackColor = Color.FromArgb(16, 28, 48), ForeColor = Color.White
+                };
+                foreach (string o in opcoes) lista.Items.Add(o);
+                if (lista.Items.Count > 0) lista.SelectedIndex = 0;
+                Button ok = new Button { Text = "Escolher", Left = 416, Top = 378, Width = 90, Height = 34, DialogResult = DialogResult.OK };
+                Button cancelar = new Button { Text = "Cancelar", Left = 516, Top = 378, Width = 90, Height = 34, DialogResult = DialogResult.Cancel };
+                lista.DoubleClick += delegate { f.DialogResult = DialogResult.OK; f.Close(); };
+                f.Controls.AddRange(new Control[] { l, lista, ok, cancelar });
+                f.AcceptButton = ok;
+                f.CancelButton = cancelar;
+                return f.ShowDialog(this) == DialogResult.OK ? lista.SelectedIndex : -1;
+            }
+        }
+
+        // ----- etapa 3 e 4: entram nas proximas partes desta leva -----
+        void DeixarLeve() { EtapaSeguinte("Deixar leve (Fabric + Sodium + Lithium + FerriteCore)"); }
+        void LojaMods() { EtapaSeguinte("Loja de mods do Modrinth"); }
+        void ModsEReparo() { EtapaSeguinte("Mods instalados e botao de reparo"); }
+        void Visual() { EtapaSeguinte("Visual, papel de fundo e sons"); }
+        void Atualizar() { EtapaSeguinte("Atualizar so quando voce mandar"); }
+        void EtapaSeguinte(string nome)
+        {
+            MessageBox.Show(nome + " chega na proxima parte desta leva de atualizacoes.\n" +
+                "A etapa 2 (conta e instancias) e o que esta pronto agora.",
+                "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        void AplicarPapelDeFundo() { }
     }
 }
