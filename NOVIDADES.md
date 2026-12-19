@@ -1,5 +1,14 @@
 # Novidades do ZIM Play
 
+## Versao 5.0.0 — visual novo de verdade
+- A tela inicial foi refeita inteira, no padrao dos launchers bonitos: barra lateral com a marca ZIM, botoes Jogar, Mods e reparo, Loja de mods e Visual e ajustes
+- Seu personagem agora fica em destaque num cartao proprio, com desenho em blocos enquanto voce nao entra com a conta Microsoft; com a conta, aparece sua skin
+- Conta, instancia e versao viraram cartoes organizados, com cantos arredondados e espacamento de verdade, nada de formulario cinza antigo
+- Fundo desenhado com ceu, estrelas, lua e montanhas de blocos; seu papel de fundo continua funcionando, escurecido atras dos cartoes
+- Botao JOGAR gigante em verde com brilho, sombra e efeito ao passar o mouse, do lado do botao Deixar leve
+- Tudo continua funcionando igual: login Microsoft oficial, instancias, Deixar leve, loja de mods, backup e o aviso de atualizacao nova
+- Continua leve para PC fraco e fecha quando o jogo abre, liberando memoria
+
 ## Versao 4.1.0 — atualizacao que avisa sozinha
 - O ZIM Play agora detecta sozinho, ao abrir, quando tem atualizacao nova no nosso GitHub
 - Aparece uma faixa verde na tela principal: "Tem atualizacao nova do ZIM Play", com botoes Atualizar e Depois

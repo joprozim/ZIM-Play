@@ -9,6 +9,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -22,19 +23,19 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("4.1.0.0")]
-[assembly: AssemblyFileVersion("4.1.0.0")]
+[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyFileVersion("5.0.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "4.1.0";
+        public const string VersaoLauncher = "5.0.0";
         [STAThread]
         static void Main(string[] args)
         {
             // Teste escondido da comparacao de versoes (nao abre janela):
-            // ZIMPlay.exe --comparar-versao 4.0.0 4.1.0  -> imprime -1
+            // ZIMPlay.exe --comparar-versao 4.0.0 5.0.0  -> imprime -1
             if (args != null && args.Length == 3 && args[0] == "--comparar-versao")
             {
                 Console.WriteLine(Atualizador.CompararVersoes(args[1], args[2]));
@@ -976,7 +977,7 @@ namespace ZimPlay
         const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versao.json";
         const string UrlNovidades = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md";
 
-        // Compara 4.1.0 com 4.0.9 do jeito certo (numero por numero).
+        // Compara 5.0.0 com 4.0.9 do jeito certo (numero por numero).
         // Devolve -1 se a primeira e mais velha, 0 se igual, 1 se mais nova.
         public static int CompararVersoes(string a, string b)
         {
@@ -1135,6 +1136,193 @@ namespace ZimPlay
         }
     }
 
+    // ---------- pecas visuais do ZIM Play (desenhadas, sem imagens pesadas) ----------
+    static class Tema
+    {
+        public static readonly Color Verde = Color.FromArgb(46, 230, 168);
+        public static readonly Color VerdeEscuro = Color.FromArgb(16, 185, 129);
+        public static readonly Color Fundo = Color.FromArgb(8, 15, 28);
+        public static readonly Color Barra = Color.FromArgb(10, 20, 36);
+        public static readonly Color Cartao = Color.FromArgb(17, 30, 50);
+        public static readonly Color CartaoClaro = Color.FromArgb(23, 40, 66);
+        public static readonly Color Borda = Color.FromArgb(38, 64, 96);
+        public static readonly Color TextoFraco = Color.FromArgb(159, 179, 200);
+        public static readonly Color Campo = Color.FromArgb(11, 22, 40);
+    }
+
+    static class Desenho
+    {
+        public static GraphicsPath Arredondado(Rectangle r, int raio)
+        {
+            GraphicsPath p = new GraphicsPath();
+            int d = raio * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+    }
+
+    // Fundo da tela inicial: ceu em degrade, estrelas, montanhas de blocos
+    // e brilho verde. Se o usuario escolher papel de fundo, a foto entra
+    // escurecida atras dos cartoes.
+    class PainelFundo : Panel
+    {
+        public PainelFundo() { DoubleBuffered = true; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = ClientRectangle;
+            if (BackgroundImage != null)
+            {
+                g.DrawImage(BackgroundImage, r);
+                using (SolidBrush escuro = new SolidBrush(Color.FromArgb(185, 6, 12, 24)))
+                    g.FillRectangle(escuro, r);
+            }
+            else
+            {
+                using (LinearGradientBrush ceu = new LinearGradientBrush(r,
+                    Color.FromArgb(10, 26, 52), Color.FromArgb(6, 12, 24), 90f))
+                    g.FillRectangle(ceu, r);
+                // estrelas (posicoes fixas, sem custo)
+                Random rnd = new Random(42);
+                using (SolidBrush estrela = new SolidBrush(Color.FromArgb(140, 210, 240, 255)))
+                    for (int i = 0; i < 90; i++)
+                    {
+                        int x = rnd.Next(Math.Max(1, r.Width));
+                        int y = rnd.Next(Math.Max(1, r.Height * 2 / 3));
+                        int t = rnd.Next(1, 3);
+                        g.FillRectangle(estrela, x, y, t, t);
+                    }
+                // lua
+                using (SolidBrush lua = new SolidBrush(Color.FromArgb(220, 235, 245, 255)))
+                    g.FillEllipse(lua, r.Width - 190, 46, 54, 54);
+                using (SolidBrush sombraLua = new SolidBrush(Color.FromArgb(120, 16, 34, 62)))
+                    g.FillEllipse(sombraLua, r.Width - 205, 38, 48, 48);
+                // montanhas de blocos (clima de jogo de blocos, arte nossa)
+                DesenharMontanha(g, r, r.Height - 150, Color.FromArgb(13, 42, 56), 26);
+                DesenharMontanha(g, r, r.Height - 92, Color.FromArgb(9, 34, 40), 38);
+                using (SolidBrush chao = new SolidBrush(Color.FromArgb(7, 24, 30)))
+                    g.FillRectangle(chao, 0, r.Height - 46, r.Width, 46);
+                using (SolidBrush grama = new SolidBrush(Color.FromArgb(70, 46, 230, 168)))
+                    g.FillRectangle(grama, 0, r.Height - 46, r.Width, 3);
+            }
+        }
+        void DesenharMontanha(Graphics g, Rectangle r, int baseY, Color cor, int passo)
+        {
+            using (SolidBrush b = new SolidBrush(cor))
+            {
+                int[] alturas = new int[] { 0, 34, 62, 40, 86, 58, 110, 72, 44, 92, 64, 30, 78, 50, 96, 60, 36, 70, 46, 84, 54, 28, 66, 42, 0 };
+                for (int i = 0; i < alturas.Length; i++)
+                {
+                    int x = i * passo * 2 - 20;
+                    int h = alturas[i];
+                    g.FillRectangle(b, x, baseY - h, passo * 2, h + 160);
+                }
+            }
+        }
+    }
+
+    class TextoZim : Label
+    {
+        public TextoZim()
+        {
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+    }
+
+    class PainelCartao : Panel
+    {
+        public PainelCartao() { DoubleBuffered = true; BackColor = Tema.Cartao; }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(1, 1, Width - 3, Height - 3);
+            using (GraphicsPath caminho = Desenho.Arredondado(r, 16))
+            {
+                using (LinearGradientBrush fundoCartao = new LinearGradientBrush(r,
+                    Tema.CartaoClaro, Tema.Cartao, 90f))
+                    g.FillPath(fundoCartao, caminho);
+                using (Pen borda = new Pen(Tema.Borda, 1f))
+                    g.DrawPath(borda, caminho);
+            }
+        }
+    }
+
+    // Botao desenhado: cantos arredondados, brilho no mouse, sombra suave.
+    class BotaoZim : Button
+    {
+        public bool Principal;
+        public bool Ativo;
+        bool mouseEmCima;
+        bool pressionado;
+        public BotaoZim()
+        {
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            BackColor = Color.Transparent;
+            ForeColor = Color.White;
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { mouseEmCima = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { mouseEmCima = false; pressionado = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { pressionado = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressionado = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            int desloca = pressionado ? 2 : 0;
+            Rectangle r = new Rectangle(2, 2 + desloca, Width - 5, Height - 7);
+            // sombra
+            using (GraphicsPath sombra = Desenho.Arredondado(
+                new Rectangle(r.X, r.Y + 4, r.Width, r.Height), 13))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
+                g.FillPath(sb, sombra);
+            using (GraphicsPath caminho = Desenho.Arredondado(r, 13))
+            {
+                Color topo, baixo;
+                if (Principal)
+                {
+                    topo = mouseEmCima ? Color.FromArgb(94, 245, 196) : Tema.Verde;
+                    baixo = mouseEmCima ? Color.FromArgb(24, 205, 150) : Tema.VerdeEscuro;
+                }
+                else if (Ativo)
+                {
+                    topo = Color.FromArgb(24, 84, 74);
+                    baixo = Color.FromArgb(14, 58, 54);
+                }
+                else
+                {
+                    topo = mouseEmCima ? Color.FromArgb(38, 62, 96) : Color.FromArgb(27, 46, 74);
+                    baixo = mouseEmCima ? Color.FromArgb(28, 48, 78) : Color.FromArgb(19, 34, 58);
+                }
+                using (LinearGradientBrush fundoBotao = new LinearGradientBrush(r, topo, baixo, 90f))
+                    g.FillPath(fundoBotao, caminho);
+                using (Pen borda = new Pen(Principal ? Color.FromArgb(140, 255, 225) :
+                    (Ativo ? Tema.Verde : Tema.Borda), 1f))
+                    g.DrawPath(borda, caminho);
+                // brilho de cima
+                Rectangle brilho = new Rectangle(r.X + 3, r.Y + 2, r.Width - 6, r.Height / 2);
+                using (GraphicsPath caminhoBrilho = Desenho.Arredondado(brilho, 11))
+                using (SolidBrush bb = new SolidBrush(Color.FromArgb(Principal ? 70 : 34, 255, 255, 255)))
+                    g.FillPath(bb, caminhoBrilho);
+            }
+            Color corTexto = Principal ? Color.FromArgb(5, 38, 28) : Color.White;
+            TextRenderer.DrawText(g, Text, Font, r, corTexto,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.EndEllipsis);
+        }
+    }
+
     class Janela : Form
     {
         ComboBox comboConta, comboInstancia, comboVersao;
@@ -1176,45 +1364,100 @@ namespace ZimPlay
             config = CarregarConfig();
 
             Text = "ZIM Play " + Program.VersaoLauncher;
-            Width = 920; Height = 730;
+            Width = 1120; Height = 748;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = FundoEscuro;
+            BackColor = Tema.Fundo;
             ForeColor = Color.White;
             Font = new Font("Segoe UI", 11F);
-            MinimumSize = new Size(820, 650);
+            MinimumSize = new Size(1020, 700);
 
-            fundo = new Panel { Dock = DockStyle.Fill, BackColor = FundoEscuro };
+            fundo = new PainelFundo { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
             Controls.Add(fundo);
 
-            Rotulo("ZIM Play", 28, 16, 34, true, Verde);
-            Rotulo("Minecraft Java leve, sem pesar no PC", 30, 70, 13, false, TextoFraco);
-            fotoSkin = new PictureBox {
-                Left = 820, Top = 16, Width = 64, Height = 64,
-                SizeMode = PictureBoxSizeMode.StretchImage, BackColor = Color.FromArgb(20, 32, 54)
+            // ---------- barra lateral ----------
+            Panel barraLateral = new Panel {
+                Left = 0, Top = 0, Width = 216, Height = 748, BackColor = Tema.Barra
             };
-            fundo.Controls.Add(fotoSkin);
-            Rotulo("Seu personagem", 806, 84, 9, false, TextoFraco);
+            fundo.Controls.Add(barraLateral);
+            barraLateral.Paint += delegate(object s, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen linha = new Pen(Tema.Borda, 1f))
+                    g.DrawLine(linha, 215, 0, 215, barraLateral.Height);
+                // selo da marca: quadrado verde arredondado com Z
+                Rectangle selo = new Rectangle(24, 24, 52, 52);
+                using (GraphicsPath caminho = Desenho.Arredondado(selo, 14))
+                using (LinearGradientBrush verde = new LinearGradientBrush(selo,
+                    Tema.Verde, Tema.VerdeEscuro, 90f))
+                    g.FillPath(verde, caminho);
+                TextRenderer.DrawText(g, "Z", new Font("Segoe UI", 30F, FontStyle.Bold),
+                    selo, Color.FromArgb(5, 38, 28),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            };
+            Rotulo(barraLateral, "ZIM Play", 88, 26, 19, true, Color.White);
+            Rotulo(barraLateral, "leve e bonito", 90, 58, 10, false, Tema.TextoFraco);
 
-            Rotulo("Conta:", 30, 108, 11, false, Color.White);
-            comboConta = Caixa(30, 134, 330);
+            BotaoZim navJogar = Nav(barraLateral, "Jogar", 118, true, delegate { });
+            Nav(barraLateral, "Mods e reparo", 176, false, delegate { ModsEReparo(); });
+            Nav(barraLateral, "Loja de mods", 234, false, delegate { LojaMods(); });
+            Nav(barraLateral, "Visual e ajustes", 292, false, delegate { Visual(); });
+            navJogar.Enabled = true;
+
+            Rotulo(barraLateral, "Feito para PC fraco", 24, 372, 10, true, Tema.Verde);
+            Rotulo(barraLateral, "Sem anuncio, sem rastreio.\nFecha quando o jogo abre\npara liberar memoria.",
+                24, 396, 10, false, Tema.TextoFraco);
+            botaoAtualizar = Botao(barraLateral, "Conferir atualizacao", 24, 612, 168, 42,
+                delegate { Atualizar(); });
+            ram = Rotulo(barraLateral, "", 24, 666, 9, false, Tema.TextoFraco);
+
+            // ---------- cabecalho ----------
+            Rotulo(fundo, "Pronto pra jogar, amigo?", 248, 26, 27, true, Color.White);
+            Rotulo(fundo, "Escolha a conta e a versao. O resto o ZIM Play arruma sozinho.",
+                250, 72, 12, false, Tema.TextoFraco);
+
+            // ---------- cartao do personagem ----------
+            PainelCartao cartaoPersonagem = new PainelCartao {
+                Left = 852, Top = 116, Width = 236, Height = 356
+            };
+            fundo.Controls.Add(cartaoPersonagem);
+            Rotulo(cartaoPersonagem, "SEU PERSONAGEM", 20, 16, 10, true, Tema.Verde);
+            fotoSkin = new PictureBox {
+                Left = 43, Top = 48, Width = 150, Height = 190,
+                SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(12, 26, 46)
+            };
+            fotoSkin.Paint += DesenharPersonagemPadrao;
+            cartaoPersonagem.Controls.Add(fotoSkin);
+            Rotulo(cartaoPersonagem, "Entre com Microsoft para\nver sua skin aqui.", 34, 248, 10, false, Tema.TextoFraco);
+            Botao(cartaoPersonagem, "Trocar skin", 20, 298, 196, 42, delegate { TrocarSkin(); });
+
+            // ---------- cartao da conta ----------
+            PainelCartao cartaoConta = Cartao(248, 116, 584, 132);
+            Rotulo(cartaoConta, "CONTA", 20, 14, 10, true, Tema.Verde);
+            comboConta = Caixa(cartaoConta, 20, 42, 300);
             comboConta.SelectedIndexChanged += delegate { TrocarConta(); };
-            Botao("Entrar com Microsoft", 370, 132, 190, delegate { EntrarMicrosoft(); });
-            Botao("Contas", 570, 132, 110, delegate { GerenciarContas(); });
+            Botao(cartaoConta, "Entrar com Microsoft", 332, 38, 150, 40,
+                delegate { EntrarMicrosoft(); }).Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            Botao(cartaoConta, "Contas", 490, 38, 76, 40, delegate { GerenciarContas(); });
+            Rotulo(cartaoConta, "Nome no teste offline:", 20, 88, 10, false, Tema.TextoFraco);
+            nomeOffline = Campo(cartaoConta, 178, 84, 220);
+            Rotulo(cartaoConta, "sem conta Microsoft", 408, 88, 10, false, Tema.TextoFraco);
 
-            Rotulo("Nome no teste offline (sem conta Microsoft):", 30, 176, 10, false, TextoFraco);
-            nomeOffline = new TextBox { Left = 30, Top = 200, Width = 330, Font = new Font("Segoe UI", 12F) };
-            fundo.Controls.Add(nomeOffline);
-            Botao("Trocar skin", 370, 198, 150, delegate { TrocarSkin(); });
-
-            Rotulo("Instancia (cada uma com seus mundos e mods):", 30, 240, 11, false, Color.White);
-            comboInstancia = Caixa(30, 266, 430);
+            // ---------- cartao da instancia ----------
+            PainelCartao cartaoInstancia = Cartao(248, 262, 584, 96);
+            Rotulo(cartaoInstancia, "INSTANCIA  -  cada uma com seus mundos e mods",
+                20, 14, 10, true, Tema.Verde);
+            comboInstancia = Caixa(cartaoInstancia, 20, 42, 300);
             comboInstancia.SelectedIndexChanged += delegate { TrocarInstancia(); };
-            Botao("Nova", 470, 264, 90, delegate { NovaInstancia(); });
-            Botao("Importar", 570, 264, 110, delegate { Importar(); });
-            Botao("Backup de mundo", 690, 264, 170, delegate { BackupMundo(); });
+            Botao(cartaoInstancia, "Nova", 332, 38, 70, 40, delegate { NovaInstancia(); });
+            Botao(cartaoInstancia, "Importar", 410, 38, 84, 40, delegate { Importar(); });
+            Botao(cartaoInstancia, "Backup", 502, 38, 64, 40, delegate { BackupMundo(); });
 
-            Rotulo("Versao do Minecraft (as leves pro seu PC vem primeiro):", 30, 308, 11, false, Color.White);
-            comboVersao = Caixa(30, 334, 430);
+            // ---------- cartao da versao ----------
+            PainelCartao cartaoVersao = Cartao(248, 372, 584, 100);
+            Rotulo(cartaoVersao, "VERSAO DO MINECRAFT  -  as leves vem primeiro",
+                20, 14, 10, true, Tema.Verde);
+            comboVersao = Caixa(cartaoVersao, 20, 42, 330);
             comboVersao.Items.AddRange(new object[] {
                 "1.16.5  - leve, otima pro Windows 7",
                 "1.12.2  - leve, classica dos mods",
@@ -1222,89 +1465,85 @@ namespace ZimPlay
             });
             comboVersao.SelectedIndexChanged += delegate { TrocarVersao(); };
             snapshots = new CheckBox {
-                Text = "Mostrar versoes de teste (snapshots)",
-                Left = 470, Top = 338, Width = 300, ForeColor = Color.White,
-                Checked = config.MostrarSnapshots
+                Text = "Versoes de teste",
+                Left = 368, Top = 48, Width = 170, ForeColor = Color.White,
+                BackColor = Color.Transparent, Checked = config.MostrarSnapshots,
+                Font = new Font("Segoe UI", 10F)
             };
             snapshots.CheckedChanged += delegate {
                 config.MostrarSnapshots = snapshots.Checked; SalvarConfig();
                 if (snapshots.Checked) CarregarVersoesDaMojang();
             };
-            fundo.Controls.Add(snapshots);
+            cartaoVersao.Controls.Add(snapshots);
 
-            Rotulo("Servidor favorito (opcional, entra direto):", 30, 376, 10, false, TextoFraco);
-            servidor = new TextBox { Left = 30, Top = 400, Width = 430, Font = new Font("Segoe UI", 12F) };
+            // ---------- servidor e tempo ----------
+            Rotulo(fundo, "Servidor favorito (opcional):", 248, 488, 10, false, Tema.TextoFraco);
+            servidor = Campo(fundo, 248, 512, 360);
             servidor.TextChanged += delegate {
                 InstanciaAtual().Servidor = servidor.Text.Trim(); SalvarConfig();
             };
-            fundo.Controls.Add(servidor);
-            tempoJogado = Rotulo("", 470, 404, 10, false, TextoFraco);
+            tempoJogado = Rotulo(fundo, "", 628, 518, 10, false, Tema.TextoFraco);
 
-            jogar = new Button {
-                Text = "JOGAR", Left = 30, Top = 444, Width = 830, Height = 84,
-                Font = new Font("Segoe UI", 30F, FontStyle.Bold),
-                BackColor = Verde, ForeColor = Color.FromArgb(6, 32, 24),
-                FlatStyle = FlatStyle.Flat
-            };
-            jogar.FlatAppearance.BorderSize = 0;
-            jogar.Click += delegate { Comecar(false); };
-            fundo.Controls.Add(jogar);
-
-            // Botoes das etapas 3 e 4 (ligados nas proximas atualizacoes desta leva)
-            Botao("Deixar leve (FPS)", 30, 540, 170, delegate { DeixarLeve(); });
-            Botao("Loja de mods", 210, 540, 150, delegate { LojaMods(); });
-            Botao("Mods e reparo", 370, 540, 150, delegate { ModsEReparo(); });
-            Botao("Visual", 530, 540, 110, delegate { Visual(); });
-            botaoAtualizar = Botao("Atualizar", 650, 540, 130, delegate { Atualizar(); });
-
-            // Faixa de atualizacao: aparece sozinha quando tem versao nova.
+            // ---------- faixa de atualizacao ----------
             faixaAtualizacao = new Panel {
-                Left = 30, Top = 582, Width = 830, Height = 42,
+                Left = 248, Top = 548, Width = 840, Height = 46,
                 BackColor = Color.FromArgb(8, 74, 54), Visible = false
             };
             textoAtualizacao = new Label {
-                Left = 14, Top = 10, Width = 520, AutoSize = false, Height = 24,
+                Left = 16, Top = 11, Width = 520, AutoSize = false, Height = 26,
                 Font = new Font("Segoe UI", 12F, FontStyle.Bold),
                 ForeColor = Color.White, BackColor = Color.Transparent
             };
             faixaAtualizacao.Controls.Add(textoAtualizacao);
-            Button atualizarAgora = new Button {
-                Text = "Atualizar", Left = 548, Top = 5, Width = 140, Height = 32,
-                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-                BackColor = Verde, ForeColor = Color.FromArgb(6, 32, 24),
-                FlatStyle = FlatStyle.Flat
+            BotaoZim atualizarAgora = new BotaoZim {
+                Text = "Atualizar", Left = 548, Top = 5, Width = 150, Height = 38,
+                Principal = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold)
             };
-            atualizarAgora.FlatAppearance.BorderSize = 0;
             atualizarAgora.Click += delegate { MostrarExplicacaoAtualizacao(); };
             faixaAtualizacao.Controls.Add(atualizarAgora);
-            Button deixarDepois = new Button {
-                Text = "Depois", Left = 698, Top = 5, Width = 118, Height = 32,
-                Font = new Font("Segoe UI", 11F),
-                BackColor = Color.FromArgb(20, 42, 66), ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
+            BotaoZim deixarDepois = new BotaoZim {
+                Text = "Depois", Left = 706, Top = 5, Width = 118, Height = 38
             };
-            deixarDepois.FlatAppearance.BorderColor = Verde;
             deixarDepois.Click += delegate {
                 faixaAtualizacao.Visible = false;
-                Avisar("Tudo bem. A atualizacao fica esperando no botao Atualizar.", -1);
+                Avisar("Tudo bem. A atualizacao fica esperando no botao de conferir atualizacao.", -1);
             };
             faixaAtualizacao.Controls.Add(deixarDepois);
             fundo.Controls.Add(faixaAtualizacao);
 
+            // ---------- jogar ----------
+            BotaoZim deixarLeve = new BotaoZim {
+                Text = "Deixar leve (FPS)", Left = 248, Top = 606, Width = 210, Height = 76,
+                Font = new Font("Segoe UI", 14F, FontStyle.Bold)
+            };
+            deixarLeve.Click += delegate { DeixarLeve(); };
+            fundo.Controls.Add(deixarLeve);
+
+            jogar = new BotaoZim {
+                Text = "JOGAR", Left = 474, Top = 606, Width = 614, Height = 76,
+                Principal = true, Font = new Font("Segoe UI", 32F, FontStyle.Bold)
+            };
+            jogar.Click += delegate { Comecar(false); };
+            fundo.Controls.Add(jogar);
+
             fecharAoAbrir = new CheckBox {
                 Text = "Fechar o ZIM Play quando o jogo abrir (libera memoria)",
-                Left = 30, Top = 632, Width = 520, Checked = config.FecharAoAbrir,
-                ForeColor = Color.White
+                Left = 248, Top = 690, Width = 460, Checked = config.FecharAoAbrir,
+                ForeColor = Color.White, BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 10F)
             };
             fecharAoAbrir.CheckedChanged += delegate {
                 config.FecharAoAbrir = fecharAoAbrir.Checked; SalvarConfig();
             };
             fundo.Controls.Add(fecharAoAbrir);
 
-            barra = new ProgressBar { Left = 30, Top = 660, Width = 830, Height = 20, Minimum = 0, Maximum = 100 };
+            barra = new ProgressBar {
+                Left = 720, Top = 692, Width = 368, Height = 14, Minimum = 0, Maximum = 100,
+                Style = ProgressBarStyle.Continuous
+            };
             fundo.Controls.Add(barra);
-            status = Rotulo("Pronto. Escolha a conta, a instancia e aperte JOGAR.", 30, 686, 10, false, TextoFraco);
-            ram = Rotulo("", 600, 686, 9, false, TextoFraco);
+            status = Rotulo(fundo, "Pronto. Escolha a conta, a instancia e aperte JOGAR.",
+                248, 714, 10, false, Tema.TextoFraco);
 
             RecarregarCombos();
             AplicarPapelDeFundo();
@@ -1313,42 +1552,103 @@ namespace ZimPlay
             t.Tick += delegate { AtualizarRam(); };
             t.Start();
             if (config.MostrarSnapshots) CarregarVersoesDaMojang();
-            // Detecta atualizacao sozinho, em segundo plano e sem travar:
-            // se nao tiver internet ou versao nova, ninguem ve nada.
             Shown += delegate { ConferirAtualizacao(false); };
         }
 
-        // ----- pecinhas da tela -----
-        Label Rotulo(string texto, int x, int y, float tam, bool negrito, Color cor)
+        // Personagem padrao desenhado em blocos, enquanto nao ha skin da conta.
+        void DesenharPersonagemPadrao(object s, PaintEventArgs e)
         {
-            Label l = new Label {
+            if (fotoSkin.Image != null) return;
+            Graphics g = e.Graphics;
+            int u = 15; // tamanho do bloco
+            int ox = 45, oy = 18;
+            Color pele = Color.FromArgb(232, 184, 138);
+            Color cabelo = Color.FromArgb(74, 48, 28);
+            Color roupa = Color.FromArgb(22, 163, 124);
+            Color roupaEscura = Color.FromArgb(15, 110, 86);
+            Color calca = Color.FromArgb(38, 58, 96);
+            // sombra no chao
+            using (SolidBrush sombra = new SolidBrush(Color.FromArgb(90, 0, 0, 0)))
+                g.FillEllipse(sombra, ox - 8, oy + u * 11 + 4, u * 6, 14);
+            Retangulo(g, cabelo, ox, oy, u * 4, u);                 // cabelo
+            Retangulo(g, pele, ox, oy + u, u * 4, u * 3);           // rosto
+            Retangulo(g, cabelo, ox, oy + u, u / 2, u * 2);
+            Retangulo(g, cabelo, ox + u * 4 - u / 2, oy + u, u / 2, u * 2);
+            Retangulo(g, Color.White, ox + u, oy + u * 2, u / 2, u / 2);   // olhos
+            Retangulo(g, Color.White, ox + u * 3 - u / 2, oy + u * 2, u / 2, u / 2);
+            Retangulo(g, Color.FromArgb(30, 40, 60), ox + u + 3, oy + u * 2, 4, u / 2);
+            Retangulo(g, Color.FromArgb(30, 40, 60), ox + u * 3 - u / 2 + 3, oy + u * 2, 4, u / 2);
+            Retangulo(g, Color.FromArgb(180, 110, 80), ox + u + u / 2, oy + u * 3 + 4, u, 5); // boca
+            Retangulo(g, roupa, ox, oy + u * 4, u * 4, u * 3);      // tronco
+            Retangulo(g, Tema.Verde, ox + u, oy + u * 5, u * 2, u / 2); // faixa ZIM
+            Retangulo(g, roupaEscura, ox - u, oy + u * 4, u, u * 3); // bracos
+            Retangulo(g, roupaEscura, ox + u * 4, oy + u * 4, u, u * 3);
+            Retangulo(g, pele, ox - u, oy + u * 7, u, u / 2);
+            Retangulo(g, pele, ox + u * 4, oy + u * 7, u, u / 2);
+            Retangulo(g, calca, ox, oy + u * 7, u * 2 - 2, u * 4);  // pernas
+            Retangulo(g, calca, ox + u * 2 + 2, oy + u * 7, u * 2 - 2, u * 4);
+            Retangulo(g, Color.FromArgb(40, 40, 48), ox, oy + u * 11, u * 2 - 2, u / 2);
+            Retangulo(g, Color.FromArgb(40, 40, 48), ox + u * 2 + 2, oy + u * 11, u * 2 - 2, u / 2);
+        }
+        void Retangulo(Graphics g, Color cor, int x, int y, int w, int h)
+        {
+            using (SolidBrush b = new SolidBrush(cor)) g.FillRectangle(b, x, y, w, h);
+        }
+
+        // ----- pecinhas da tela -----
+        PainelCartao Cartao(int x, int y, int w, int h)
+        {
+            PainelCartao c = new PainelCartao { Left = x, Top = y, Width = w, Height = h };
+            fundo.Controls.Add(c);
+            return c;
+        }
+        BotaoZim Nav(Control pai, string texto, int y, bool ativo, EventHandler clique)
+        {
+            BotaoZim b = new BotaoZim {
+                Text = texto, Left = 20, Top = y, Width = 176, Height = 48,
+                Ativo = ativo, Font = new Font("Segoe UI", 12F, FontStyle.Bold)
+            };
+            b.Click += clique;
+            pai.Controls.Add(b);
+            return b;
+        }
+        Label Rotulo(Control pai, string texto, int x, int y, float tam, bool negrito, Color cor)
+        {
+            Label l = new TextoZim {
                 Text = texto, Left = x, Top = y, AutoSize = true,
                 Font = new Font("Segoe UI", tam, negrito ? FontStyle.Bold : FontStyle.Regular),
                 ForeColor = cor, BackColor = Color.Transparent
             };
-            fundo.Controls.Add(l);
+            pai.Controls.Add(l);
             return l;
         }
-        ComboBox Caixa(int x, int y, int largura)
+        ComboBox Caixa(Control pai, int x, int y, int largura)
         {
             ComboBox c = new ComboBox {
-                Left = x, Top = y, Width = largura,
-                DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 12F)
+                Left = x, Top = y, Width = largura, Height = 36,
+                DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 12F),
+                FlatStyle = FlatStyle.Flat, BackColor = Tema.Campo, ForeColor = Color.White
             };
-            fundo.Controls.Add(c);
+            pai.Controls.Add(c);
             return c;
         }
-        Button Botao(string texto, int x, int y, int largura, EventHandler clique)
+        TextBox Campo(Control pai, int x, int y, int largura)
         {
-            Button b = new Button {
-                Text = texto, Left = x, Top = y, Width = largura, Height = 34,
-                Font = new Font("Segoe UI", 11F),
-                BackColor = Color.FromArgb(20, 42, 66), ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
+            TextBox t = new TextBox {
+                Left = x, Top = y, Width = largura, Height = 30,
+                Font = new Font("Segoe UI", 12F), BackColor = Tema.Campo,
+                ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle
             };
-            b.FlatAppearance.BorderColor = Verde;
+            pai.Controls.Add(t);
+            return t;
+        }
+        BotaoZim Botao(Control pai, string texto, int x, int y, int largura, int altura, EventHandler clique)
+        {
+            BotaoZim b = new BotaoZim {
+                Text = texto, Left = x, Top = y, Width = largura, Height = altura
+            };
             b.Click += clique;
-            fundo.Controls.Add(b);
+            pai.Controls.Add(b);
             return b;
         }
         void SomClique()
