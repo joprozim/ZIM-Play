@@ -968,6 +968,7 @@ namespace ZimPlay
     {
         public string Versao;
         public string UrlArquivo;
+        public string UrlB64;
         public string Sha256;
         public string Novidades;
     }
@@ -1016,12 +1017,14 @@ namespace ZimPlay
             InfoAtualizacao info = new InfoAtualizacao();
             info.Versao = J.Txt(dados, "versao");
             info.UrlArquivo = J.Txt(dados, "arquivo_url");
+            info.UrlB64 = J.Txt(dados, "arquivo_b64_url");
             info.Sha256 = J.Txt(dados, "sha256");
             if (string.IsNullOrEmpty(info.Versao) || string.IsNullOrEmpty(info.UrlArquivo))
                 throw new Exception("O registro de versao do GitHub veio incompleto.");
             if (CompararVersoes(info.Versao, Program.VersaoLauncher) <= 0)
                 return null;
             ValidarUrlOficial(info.UrlArquivo);
+            if (!string.IsNullOrEmpty(info.UrlB64)) ValidarUrlOficial(info.UrlB64);
             info.Novidades = LerNovidadesDaVersao(info.Versao);
             return info;
         }
@@ -1031,7 +1034,8 @@ namespace ZimPlay
             Uri uri;
             bool ok = Uri.TryCreate(url, UriKind.Absolute, out uri) &&
                 uri.Scheme == "https" &&
-                uri.AbsolutePath.EndsWith("/ZIMPlay.exe", StringComparison.OrdinalIgnoreCase) &&
+                (uri.AbsolutePath.EndsWith("/ZIMPlay.exe", StringComparison.OrdinalIgnoreCase) ||
+                 uri.AbsolutePath.EndsWith("/ZIMPlay.exe.b64", StringComparison.OrdinalIgnoreCase)) &&
                 ((string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) &&
                   uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/releases/download/",
                       StringComparison.OrdinalIgnoreCase)) ||
@@ -1076,6 +1080,7 @@ namespace ZimPlay
         public static void BaixarETrocar(InfoAtualizacao info, Action<string, int> avisar)
         {
             ValidarUrlOficial(info.UrlArquivo);
+            if (!string.IsNullOrEmpty(info.UrlB64)) ValidarUrlOficial(info.UrlB64);
             string caminhoAtual = Application.ExecutablePath;
             string pasta = Path.GetDirectoryName(caminhoAtual);
             string temporario = Path.Combine(pasta, "ZIMPlay-novo.exe.baixando");
@@ -1090,7 +1095,19 @@ namespace ZimPlay
                         avisar("Baixando a atualizacao " + info.Versao + "... " +
                                e.ProgressPercentage + "%", e.ProgressPercentage);
                     };
-                    wc.DownloadFile(info.UrlArquivo, temporario);
+                    if (!string.IsNullOrEmpty(info.UrlB64))
+                    {
+                        // Canal que funciona sem release: o programa novo fica
+                        // publicado no repositorio em texto (base64), baixa,
+                        // decodifica e confere igualzinho antes de trocar.
+                        string texto = wc.DownloadString(info.UrlB64);
+                        File.WriteAllBytes(temporario,
+                            Convert.FromBase64String(texto.Trim()));
+                    }
+                    else
+                    {
+                        wc.DownloadFile(info.UrlArquivo, temporario);
+                    }
                 }
                 avisar("Conferindo o arquivo baixado...", 95);
                 ConferirArquivoNovo(temporario, info);

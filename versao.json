@@ -1,5 +1,6 @@
 {
   "versao": "5.0.1",
   "arquivo_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.0.1/ZIMPlay.exe",
-  "sha256": ""
+  "arquivo_b64_url": "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/ZIMPlay.exe.b64",
+  "sha256": "abefdb4c78ded12a6423fd1a50ad93c57283e3f64720b6834c12843676b43afb"
 }

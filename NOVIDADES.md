@@ -1,7 +1,7 @@
 # Novidades do ZIM Play
 
 ## Versao 5.0.1 — atualizacao funcionando de verdade
-- Arrumado o problema que impedia a atualizacao de baixar: a versao nova agora e publicada de verdade no GitHub, sozinha, a cada envio, sem ninguem precisar colar nada na mao
+- Arrumado o problema que impedia a atualizacao de baixar: o programa novo agora fica publicado no proprio repositorio do GitHub, num endereco que existe de verdade, sem ninguem precisar colar nada na mao
 - Quem esta numa versao antiga abre o ZIM Play, ve a faixa verde avisando da versao nova, le o que chegou e aperta Atualizar: baixa, confere o arquivo, troca o programa e abre ja novo
 - Mundos, contas e ajustes continuam intactos, e se algo falhar a versao atual continua funcionando
 - Junto vem o visual novo da 5.0.0: barra lateral, personagem em destaque, cartoes organizados e fundo desenhado

@@ -68,6 +68,13 @@ sem apagar mundos, contas nem ajustes. Nada e baixado sozinho.
    `src/Program.cs` e no `versao.json` (os tres iguais).
 2. Escreva a secao `## Versao X.Y.Z — ...` no topo do `NOVIDADES.md`,
    explicando muito bem o que chegou, as melhorias e os bugs arrumados.
-3. Envie para o GitHub. A compilacao automatica compila e publica a release
-   `vX.Y.Z` com o `ZIMPlay.exe` dentro.
-4. Quem ja tem o ZIM Play ve o aviso na proxima vez que abrir.
+3. Compile o `ZIMPlay.exe`, gere o `ZIMPlay.exe.b64` dele e o `sha256` no
+   `versao.json` (com `arquivo_b64_url` apontando para o arquivo no
+   repositorio). E esse canal que o atualizador baixa e confere, sem
+   depender de release nem de passo manual de ninguem.
+4. Envie para o GitHub. Quem ja tem o ZIM Play ve o aviso na proxima vez
+   que abrir, le as novidades e atualiza com um clique.
+5. A compilacao automatica tambem tenta publicar a release `vX.Y.Z`; hoje o
+   GitHub barra isso (403) porque a permissao da compilacao esta so de
+   leitura. Se um dia ela for liberada para leitura e escrita nas
+   configuracoes do repositorio, a release passa a sair sozinha tambem.
