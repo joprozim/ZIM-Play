@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.3.0.0")]
-[assembly: AssemblyFileVersion("5.3.0.0")]
+[assembly: AssemblyVersion("5.4.0.0")]
+[assembly: AssemblyFileVersion("5.4.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.3.0";
+        public const string VersaoLauncher = "5.4.0";
         [STAThread]
         static void Main(string[] args)
         {
@@ -367,6 +367,7 @@ namespace ZimPlay
         public string Loader = "vanilla"; // vanilla | fabric | quilt | forge | neoforge | optifine
         public string LoaderVersao = "";
         public bool PacoteLeve = false; // pacote leve (FPS) ligado nesta instância
+        public string PerfilGrafico = ""; // "" | leve | equilibrado | bonito | personalizado
         public string Servidor = "";
         public long SegundosJogados = 0;
         public override string ToString()
@@ -1381,6 +1382,259 @@ namespace ZimPlay
     // descricao, dependencias, aviso de peso, compatibilidade com a
     // versao e o carregador da instancia, lista do que ja tem e
     // atualizacao dos instalados. So fonte oficial (Modrinth).
+    // ---------- otimização gráfica em QUALQUER versão ----------
+    // Mexe só no options.txt da instância escolhida: não apaga mundos,
+    // não baixa nada e funciona da 1.7 até a mais nova, porque escreve
+    // as chaves novas E as antigas (o jogo ignora a que não conhece).
+    // Antes da primeira mexida guarda uma cópia do options.txt original
+    // para a pessoa voltar atrás com um clique.
+    static class Otimizacao
+    {
+        public static Dictionary<string, string> LerOpcoes(string pastaInstancia)
+        {
+            Dictionary<string, string> opcoes = new Dictionary<string, string>();
+            string caminho = Path.Combine(pastaInstancia, "options.txt");
+            if (File.Exists(caminho))
+                foreach (string linha in File.ReadAllLines(caminho))
+                {
+                    int igual = linha.IndexOf(':');
+                    if (igual > 0)
+                        opcoes[linha.Substring(0, igual)] = linha.Substring(igual + 1);
+                }
+            return opcoes;
+        }
+
+        static void GravarOpcoes(string pastaInstancia, Dictionary<string, string> opcoes)
+        {
+            Directory.CreateDirectory(pastaInstancia);
+            string caminho = Path.Combine(pastaInstancia, "options.txt");
+            string copia = Path.Combine(pastaInstancia, "options-antes-do-zimplay.txt");
+            // Cópia de segurança só na primeira vez: é o "voltar atrás".
+            if (File.Exists(caminho) && !File.Exists(copia))
+            {
+                try { File.Copy(caminho, copia); } catch { }
+            }
+            StringBuilder sb = new StringBuilder();
+            foreach (KeyValuePair<string, string> par in opcoes)
+                sb.Append(par.Key).Append(':').Append(par.Value).Append('\n');
+            File.WriteAllText(caminho, sb.ToString());
+        }
+
+        public static bool TemCopia(string pastaInstancia)
+        {
+            return File.Exists(Path.Combine(pastaInstancia, "options-antes-do-zimplay.txt"));
+        }
+
+        public static void VoltarAtras(string pastaInstancia)
+        {
+            string copia = Path.Combine(pastaInstancia, "options-antes-do-zimplay.txt");
+            if (!File.Exists(copia))
+                throw new Exception("não achei a cópia das opções de antes. " +
+                    "Ela só existe depois da primeira otimização nesta instância.");
+            File.Copy(copia, Path.Combine(pastaInstancia, "options.txt"), true);
+        }
+
+        // Valores de cada perfil. Leve = mais feio, mas roda liso em PC
+        // fraco. Bonito = capricho visual, pede PC mais forte.
+        public static Dictionary<string, string> ValoresDoPerfil(string perfil)
+        {
+            Dictionary<string, string> v = new Dictionary<string, string>();
+            if (perfil == "leve")
+            {
+                v["renderDistance"] = "4";
+                v["simulationDistance"] = "4";
+                v["graphicsMode"] = "0";        // rápido (1.16+)
+                v["fancyGraphics"] = "false";   // rápido (versões antigas)
+                v["clouds"] = "false";
+                v["particles"] = "2";           // mínima
+                v["enableVsync"] = "false";
+                v["maxFps"] = "60";
+                v["entityDistanceScaling"] = "0.5";
+                v["biomeBlendRadius"] = "0";
+                v["ao"] = "false";
+                v["smoothLighting"] = "0";
+                v["entityShadows"] = "false";
+                v["mipmapLevels"] = "0";
+            }
+            else if (perfil == "bonito")
+            {
+                v["renderDistance"] = "12";
+                v["simulationDistance"] = "8";
+                v["graphicsMode"] = "2";        // muito bonito (1.16+)
+                v["fancyGraphics"] = "true";
+                v["clouds"] = "true";
+                v["particles"] = "0";           // todas
+                v["enableVsync"] = "true";
+                v["maxFps"] = "260";
+                v["entityDistanceScaling"] = "1.0";
+                v["biomeBlendRadius"] = "2";
+                v["ao"] = "true";
+                v["smoothLighting"] = "2";
+                v["entityShadows"] = "true";
+                v["mipmapLevels"] = "4";
+            }
+            else // equilibrado
+            {
+                v["renderDistance"] = "8";
+                v["simulationDistance"] = "6";
+                v["graphicsMode"] = "1";        // bonito (1.16+)
+                v["fancyGraphics"] = "true";
+                v["clouds"] = "true";
+                v["particles"] = "1";           // poucas
+                v["enableVsync"] = "false";
+                v["maxFps"] = "120";
+                v["entityDistanceScaling"] = "0.75";
+                v["biomeBlendRadius"] = "1";
+                v["ao"] = "true";
+                v["smoothLighting"] = "1";
+                v["entityShadows"] = "true";
+                v["mipmapLevels"] = "2";
+            }
+            return v;
+        }
+
+        public static void AplicarPerfil(string pastaInstancia, string perfil)
+        {
+            Dictionary<string, string> opcoes = LerOpcoes(pastaInstancia);
+            foreach (KeyValuePair<string, string> par in ValoresDoPerfil(perfil))
+                opcoes[par.Key] = par.Value;
+            GravarOpcoes(pastaInstancia, opcoes);
+        }
+
+        // Ajuste fino, um por um, por cima do que já está no options.txt.
+        public static void AplicarValores(string pastaInstancia,
+            Dictionary<string, string> valores)
+        {
+            Dictionary<string, string> opcoes = LerOpcoes(pastaInstancia);
+            foreach (KeyValuePair<string, string> par in valores)
+                opcoes[par.Key] = par.Value;
+            GravarOpcoes(pastaInstancia, opcoes);
+        }
+    }
+
+    // ---------- skin do personagem ----------
+    // Conta Microsoft: a imagem oficial que a Mojang devolve no login.
+    // Teste offline: se o nome digitado for de um jogador de verdade,
+    // buscamos a skin pública dele nos endereços oficiais da Mojang
+    // (api.mojang.com + sessionserver.mojang.com + textures.minecraft.net),
+    // sem contornar login nenhum e sem site estranho. Se o nome não
+    // existir, quem chama explica em português e fica o personagem nosso.
+    static class Skin
+    {
+        public static bool NomeValido(string nome)
+        {
+            if (string.IsNullOrEmpty(nome) || nome.Length < 3 || nome.Length > 16)
+                return false;
+            foreach (char c in nome)
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                      (c >= '0' && c <= '9') || c == '_'))
+                    return false;
+            return true;
+        }
+
+        // Devolve o endereço oficial da imagem da skin, ou null se o nome
+        // não for de um jogador de verdade.
+        public static string UrlPeloNome(string nome)
+        {
+            string uuid = null;
+            string[] enderecos = new string[] {
+                "https://api.mojang.com/users/profiles/minecraft/" + nome,
+                "https://api.minecraftservices.com/minecraft/profile/lookup/name/" + nome
+            };
+            foreach (string endereco in enderecos)
+            {
+                try
+                {
+                    Dictionary<string, object> perfil =
+                        J.Ler(Rede.BaixarTextoComPrazo(endereco, 8000));
+                    uuid = J.Txt(perfil, "id");
+                    if (!string.IsNullOrEmpty(uuid)) break;
+                }
+                catch { }
+            }
+            if (string.IsNullOrEmpty(uuid)) return null;
+            Dictionary<string, object> sessao = J.Ler(Rede.BaixarTextoComPrazo(
+                "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid, 8000));
+            foreach (object item in J.Lista(J.Pegar(sessao, "properties")))
+            {
+                Dictionary<string, object> prop = J.Obj(item);
+                if (J.Txt(prop, "name") != "textures") continue;
+                string valor = J.Txt(prop, "value");
+                if (string.IsNullOrEmpty(valor)) continue;
+                string json = Encoding.UTF8.GetString(Convert.FromBase64String(valor));
+                Dictionary<string, object> dados = J.Ler(json);
+                Dictionary<string, object> texturas = J.Obj(J.Pegar(dados, "textures"));
+                Dictionary<string, object> skin = J.Obj(J.Pegar(texturas, "SKIN"));
+                string url = J.Txt(skin, "url");
+                Uri uri;
+                if (!string.IsNullOrEmpty(url) &&
+                    Uri.TryCreate(url, UriKind.Absolute, out uri) &&
+                    string.Equals(uri.Host, "textures.minecraft.net",
+                        StringComparison.OrdinalIgnoreCase))
+                    return url.Replace("http://", "https://");
+            }
+            return null;
+        }
+
+        // Monta o personagem de frente a partir da imagem da skin
+        // (64x64 nova ou 64x32 antiga): cabeça, tronco, braços e pernas
+        // com as camadas de roupa por cima, em blocos bem nítidos.
+        public static Bitmap MontarPersonagem(Bitmap skin)
+        {
+            int escala = 6;
+            Bitmap desenho = new Bitmap(16 * escala, 32 * escala);
+            using (Graphics g = Graphics.FromImage(desenho))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                bool nova = skin.Height >= 64;
+                // pernas (direita do personagem fica à esquerda na tela)
+                Parte(g, skin, escala, 4, 20, 4, 12, 4, 20);          // perna direita
+                if (nova) Parte(g, skin, escala, 4, 36, 4, 12, 4, 20); // calça direita
+                if (nova)
+                {
+                    Parte(g, skin, escala, 20, 52, 4, 12, 8, 20);      // perna esquerda
+                    Parte(g, skin, escala, 4, 52, 4, 12, 8, 20);       // calça esquerda
+                }
+                else
+                {
+                    Parte(g, skin, escala, 4, 20, 4, 12, 8, 20);
+                }
+                // tronco
+                Parte(g, skin, escala, 20, 20, 8, 12, 4, 8);
+                if (nova) Parte(g, skin, escala, 20, 36, 8, 12, 4, 8); // jaqueta
+                // braços
+                Parte(g, skin, escala, 44, 20, 4, 12, 0, 8);           // braço direito
+                if (nova) Parte(g, skin, escala, 44, 36, 4, 12, 0, 8);  // manga direita
+                if (nova)
+                {
+                    Parte(g, skin, escala, 36, 52, 4, 12, 12, 8);      // braço esquerdo
+                    Parte(g, skin, escala, 52, 52, 4, 12, 12, 8);      // manga esquerda
+                }
+                else
+                {
+                    Parte(g, skin, escala, 44, 20, 4, 12, 12, 8);
+                }
+                // cabeça e chapéu/cabelo por cima
+                Parte(g, skin, escala, 8, 8, 8, 8, 4, 0);
+                Parte(g, skin, escala, 40, 8, 8, 8, 4, 0);
+            }
+            return desenho;
+        }
+
+        static void Parte(Graphics g, Bitmap skin, int escala,
+            int origemX, int origemY, int largura, int altura,
+            int destinoX, int destinoY)
+        {
+            if (origemX + largura > skin.Width || origemY + altura > skin.Height) return;
+            g.DrawImage(skin,
+                new Rectangle(destinoX * escala, destinoY * escala,
+                    largura * escala, altura * escala),
+                new Rectangle(origemX, origemY, largura, altura),
+                GraphicsUnit.Pixel);
+        }
+    }
+
     static class Modrinth
     {
         public class Resultado
@@ -2057,8 +2311,13 @@ namespace ZimPlay
             else
             {
                 using (LinearGradientBrush ceu = new LinearGradientBrush(r,
-                    Color.FromArgb(10, 26, 52), Color.FromArgb(6, 12, 24), 90f))
+                    Color.FromArgb(13, 34, 66), Color.FromArgb(5, 10, 22), 90f))
                     g.FillRectangle(ceu, r);
+                // brilho de aurora verde-azulada no céu (arte nossa)
+                using (SolidBrush aurora = new SolidBrush(Color.FromArgb(26, 46, 230, 168)))
+                    g.FillEllipse(aurora, -140, -120, r.Width * 2 / 3, 300);
+                using (SolidBrush aurora2 = new SolidBrush(Color.FromArgb(20, 56, 150, 255)))
+                    g.FillEllipse(aurora2, r.Width / 3, -160, r.Width * 2 / 3, 320);
                 // estrelas (posicoes fixas, sem custo)
                 Random rnd = new Random(42);
                 using (SolidBrush estrela = new SolidBrush(Color.FromArgb(140, 210, 240, 255)))
@@ -2069,7 +2328,9 @@ namespace ZimPlay
                         int t = rnd.Next(1, 3);
                         g.FillRectangle(estrela, x, y, t, t);
                     }
-                // lua
+                // lua com halo
+                using (SolidBrush halo = new SolidBrush(Color.FromArgb(34, 200, 230, 255)))
+                    g.FillEllipse(halo, r.Width - 214, 22, 102, 102);
                 using (SolidBrush lua = new SolidBrush(Color.FromArgb(220, 235, 245, 255)))
                     g.FillEllipse(lua, r.Width - 190, 46, 54, 54);
                 using (SolidBrush sombraLua = new SolidBrush(Color.FromArgb(120, 16, 34, 62)))
@@ -2081,6 +2342,10 @@ namespace ZimPlay
                     g.FillRectangle(chao, 0, r.Height - 46, r.Width, 46);
                 using (SolidBrush grama = new SolidBrush(Color.FromArgb(70, 46, 230, 168)))
                     g.FillRectangle(grama, 0, r.Height - 46, r.Width, 3);
+                // chão em blocos, clima de jogo de blocos
+                using (Pen grade = new Pen(Color.FromArgb(26, 120, 200, 180), 1f))
+                    for (int x = 0; x < r.Width; x += 46)
+                        g.DrawLine(grade, x, r.Height - 46, x, r.Height);
             }
         }
         void DesenharMontanha(Graphics g, Rectangle r, int baseY, Color cor, int passo)
@@ -2114,14 +2379,23 @@ namespace ZimPlay
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle sombraR = new Rectangle(3, 6, Width - 3, Height - 6);
+            using (GraphicsPath sombra = Desenho.Arredondado(sombraR, 16))
+            using (SolidBrush sb = new SolidBrush(Color.FromArgb(80, 0, 0, 0)))
+                g.FillPath(sb, sombra);
             Rectangle r = new Rectangle(1, 1, Width - 3, Height - 3);
             using (GraphicsPath caminho = Desenho.Arredondado(r, 16))
             {
                 using (LinearGradientBrush fundoCartao = new LinearGradientBrush(r,
-                    Tema.CartaoClaro, Tema.Cartao, 90f))
+                    Color.FromArgb(28, 50, 82), Tema.Cartao, 90f))
                     g.FillPath(fundoCartao, caminho);
-                using (Pen borda = new Pen(Tema.Borda, 1f))
+                using (Pen borda = new Pen(Color.FromArgb(52, 88, 128), 1f))
                     g.DrawPath(borda, caminho);
+                // faixa de cor no topo do cartão
+                using (LinearGradientBrush faixa = new LinearGradientBrush(
+                    new Rectangle(18, 1, Math.Max(10, Width - 36), 3),
+                    Tema.Verde, Color.FromArgb(56, 150, 255), 0f))
+                    g.FillRectangle(faixa, 18, 1, Math.Max(10, Width - 36), 3);
             }
         }
     }
@@ -2131,6 +2405,7 @@ namespace ZimPlay
     {
         public bool Principal;
         public bool Ativo;
+        public string Simbolo = "";
         bool mouseEmCima;
         bool pressionado;
         public BotaoZim()
@@ -2154,6 +2429,15 @@ namespace ZimPlay
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             int desloca = pressionado ? 2 : 0;
             Rectangle r = new Rectangle(2, 2 + desloca, Width - 5, Height - 7);
+            if (Principal)
+            {
+                // brilho verde em volta do botão principal (o JOGAR)
+                using (GraphicsPath brilhoFora = Desenho.Arredondado(
+                    new Rectangle(0, desloca, Width - 1, Height - 3), 15))
+                using (SolidBrush bb2 = new SolidBrush(Color.FromArgb(
+                    mouseEmCima ? 90 : 55, 46, 230, 168)))
+                    g.FillPath(bb2, brilhoFora);
+            }
             // sombra
             using (GraphicsPath sombra = Desenho.Arredondado(
                 new Rectangle(r.X, r.Y + 4, r.Width, r.Height), 13))
@@ -2189,6 +2473,19 @@ namespace ZimPlay
                     g.FillPath(bb, caminhoBrilho);
             }
             Color corTexto = Principal ? Color.FromArgb(5, 38, 28) : Color.White;
+            if (!string.IsNullOrEmpty(Simbolo))
+            {
+                int d = Math.Min(30, r.Height - 12);
+                Rectangle circulo = new Rectangle(r.X + 12, r.Y + (r.Height - d) / 2, d, d);
+                using (SolidBrush fundoSimbolo = new SolidBrush(
+                    Ativo ? Tema.Verde : Color.FromArgb(70, 46, 230, 168)))
+                    g.FillEllipse(fundoSimbolo, circulo);
+                TextRenderer.DrawText(g, Simbolo,
+                    new Font("Segoe UI", 12F, FontStyle.Bold), circulo,
+                    Ativo ? Color.FromArgb(5, 38, 28) : Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                r = new Rectangle(r.X + d + 14, r.Y, r.Width - d - 14, r.Height);
+            }
             TextRenderer.DrawText(g, Text, Font, r, corTexto,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.EndEllipsis);
@@ -2206,6 +2503,9 @@ namespace ZimPlay
         Label status, ram, tempoJogado;
         CheckBox fecharAoAbrir, snapshots;
         PictureBox fotoSkin;
+        Label skinTexto;
+        System.Collections.Generic.HashSet<string> skinsTentadas =
+            new System.Collections.Generic.HashSet<string>();
         Panel fundo;
         Panel faixaAtualizacao;
         Label textoAtualizacao;
@@ -2305,6 +2605,12 @@ namespace ZimPlay
             {
                 Graphics g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (LinearGradientBrush fundoBarra = new LinearGradientBrush(
+                    barraLateral.ClientRectangle,
+                    Color.FromArgb(14, 30, 54), Color.FromArgb(7, 14, 28), 90f))
+                    g.FillRectangle(fundoBarra, barraLateral.ClientRectangle);
+                using (SolidBrush brilhoBarra = new SolidBrush(Color.FromArgb(30, 46, 230, 168)))
+                    g.FillEllipse(brilhoBarra, -70, -70, 200, 200);
                 using (Pen linha = new Pen(Tema.Borda, 1f))
                     g.DrawLine(linha, barraLateral.Width - 1, 0,
                         barraLateral.Width - 1, barraLateral.Height);
@@ -2320,11 +2626,12 @@ namespace ZimPlay
             Rotulo(barraLateral, "ZIM Play", 84, 24, 19, true, Color.White);
             Rotulo(barraLateral, "leve e bonito", 86, 56, 10, false, Tema.TextoFraco);
 
-            Nav(barraLateral, "Jogar", 104, true, delegate { });
-            Nav(barraLateral, "Carregadores", 160, false, delegate { Carregadores(); });
-            Nav(barraLateral, "Loja de mods e mais", 216, false, delegate { LojaMods(); });
-            Nav(barraLateral, "Mods e reparo", 272, false, delegate { ModsEReparo(); });
-            Nav(barraLateral, "Configurações", 328, false, delegate { Configuracoes(); });
+            Nav(barraLateral, "Jogar", 104, true, delegate { }, "▶");
+            Nav(barraLateral, "Carregadores", 160, false, delegate { Carregadores(); }, "▦");
+            Nav(barraLateral, "Loja de mods", 216, false, delegate { LojaMods(); }, "★");
+            Nav(barraLateral, "Mods e reparo", 272, false, delegate { ModsEReparo(); }, "✚");
+            Nav(barraLateral, "Configurações", 328, false, delegate { Configuracoes(); }, "⚙");
+            Nav(barraLateral, "Otimização", 384, false, delegate { Otimizacoes(); }, "⚡");
 
             Label feitoPara = Rotulo(barraLateral, "Feito para PC fraco", 22, 404, 10, true, Tema.Verde);
             Label semAnuncio = Rotulo(barraLateral,
@@ -2345,9 +2652,13 @@ namespace ZimPlay
             Controls.Add(fundo);
             fundo.BringToFront();
 
-            Rotulo(fundo, "Pronto pra jogar, amigo?", 28, 20, 26, true, Color.White);
+            Panel barrinhaTitulo = new Panel {
+                Left = 28, Top = 26, Width = 6, Height = 44, BackColor = Tema.Verde
+            };
+            fundo.Controls.Add(barrinhaTitulo);
+            Rotulo(fundo, "Pronto pra jogar, amigo?", 46, 20, 26, true, Color.White);
             Rotulo(fundo, "Escolha a conta, a instância e a versão. O resto o ZIM Play arruma sozinho.",
-                30, 64, 11.5f, false, Tema.TextoFraco);
+                48, 64, 11.5f, false, Tema.TextoFraco);
 
             int larguraConteudo = 1120 - 212; // 908 no tamanho de desenho
             int margem = 28;
@@ -2357,10 +2668,19 @@ namespace ZimPlay
 
             // ---------- cartão do personagem ----------
             PainelCartao cartaoPersonagem = new PainelCartao {
-                Left = xPersonagem, Top = 104, Width = larguraPersonagem, Height = 352,
+                Left = xPersonagem, Top = 104, Width = larguraPersonagem, Height = 384,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
             fundo.Controls.Add(cartaoPersonagem);
+            cartaoPersonagem.Paint += delegate(object s2, PaintEventArgs e2)
+            {
+                Graphics g2 = e2.Graphics;
+                g2.SmoothingMode = SmoothingMode.AntiAlias;
+                using (SolidBrush brilho = new SolidBrush(Color.FromArgb(46, 46, 230, 168)))
+                    g2.FillEllipse(brilho, 22, 52, 180, 180);
+                using (SolidBrush palco = new SolidBrush(Color.FromArgb(70, 0, 0, 0)))
+                    g2.FillEllipse(palco, 42, 214, 140, 22);
+            };
             Rotulo(cartaoPersonagem, "SEU PERSONAGEM", 20, 16, 10, true, Tema.Verde);
             fotoSkin = new PictureBox {
                 Left = 37, Top = 46, Width = 150, Height = 190,
@@ -2368,12 +2688,20 @@ namespace ZimPlay
             };
             fotoSkin.Paint += DesenharPersonagemPadrao;
             cartaoPersonagem.Controls.Add(fotoSkin);
-            Label skinTexto = Rotulo(cartaoPersonagem,
-                "Entre com Microsoft para\nver sua skin aqui.", 34, 246, 10, false, Tema.TextoFraco);
-            BotaoZim trocarSkin = Botao(cartaoPersonagem, "Trocar skin", 20, 292, 184, 42,
+            skinTexto = Rotulo(cartaoPersonagem,
+                "Sua skin aparece aqui.", 20, 240, 10, false, Tema.TextoFraco);
+            skinTexto.AutoSize = false;
+            skinTexto.Width = 184;
+            skinTexto.Height = 40;
+            skinTexto.TextAlign = ContentAlignment.TopCenter;
+            BotaoZim verSkin = Botao(cartaoPersonagem, "Ver skin pelo nome", 20, 282, 184, 40,
+                delegate { MostrarSkin(true); });
+            verSkin.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            verSkin.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            BotaoZim trocarSkin = Botao(cartaoPersonagem, "Trocar skin", 20, 328, 184, 40,
                 delegate { TrocarSkin(); });
             trocarSkin.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-            skinTexto.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            skinTexto.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
 
             // ---------- cartão da conta ----------
             PainelCartao cartaoConta = Cartao(margem, 104, larguraCartao, 128);
@@ -2588,11 +2916,13 @@ namespace ZimPlay
             fundo.Controls.Add(c);
             return c;
         }
-        BotaoZim Nav(Control pai, string texto, int y, bool ativo, EventHandler clique)
+        BotaoZim Nav(Control pai, string texto, int y, bool ativo, EventHandler clique,
+            string simbolo = "")
         {
             BotaoZim b = new BotaoZim {
                 Text = texto, Left = 18, Top = y, Width = 176, Height = 48,
-                Ativo = ativo, Font = new Font("Segoe UI", 12F, FontStyle.Bold)
+                Ativo = ativo, Simbolo = simbolo,
+                Font = new Font("Segoe UI", texto.Length > 14 ? 10.5F : 12F, FontStyle.Bold)
             };
             b.Click += clique;
             pai.Controls.Add(b);
@@ -3071,36 +3401,92 @@ namespace ZimPlay
 
         void MostrarSkin()
         {
+            MostrarSkin(false);
+        }
+
+        // Mostra o personagem inteiro, de frente, com a skin de verdade:
+        // conta Microsoft usa a imagem oficial do login; no teste
+        // offline, se o nome for de um jogador de verdade, busca a skin
+        // pública dele nos endereços oficiais da Mojang. Nome inventado
+        // não tem skin: aí fica o personagem nosso e a explicação.
+        void MostrarSkin(bool forcado)
+        {
             Conta conta = ContaAtual();
-            if (conta.Tipo != "microsoft" || string.IsNullOrEmpty(conta.SkinUrl))
-            {
-                fotoSkin.Image = null;
+            string nome = conta.Tipo == "microsoft" ? conta.Nome :
+                (nomeOffline != null && nomeOffline.Text.Trim().Length > 0
+                    ? nomeOffline.Text.Trim() : conta.Nome);
+            string urlMicrosoft = conta.Tipo == "microsoft" ? conta.SkinUrl : "";
+            if (skinTexto != null)
+                skinTexto.Text = conta.Tipo == "microsoft"
+                    ? "Skin da sua conta Microsoft."
+                    : "Digite um nome de jogador de\nverdade e toque em Ver skin.";
+            if (!forcado && string.IsNullOrEmpty(urlMicrosoft) &&
+                skinsTentadas.Contains(nome.ToLowerInvariant()))
                 return;
-            }
-            string url = conta.SkinUrl;
+            skinsTentadas.Add(nome.ToLowerInvariant());
+            string pastaSkins = Path.Combine(raiz, "skins");
+            string cache = Path.Combine(pastaSkins,
+                Arquivos.LimparNome(nome.ToLowerInvariant()) + ".png");
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
-                    using (WebClient wc = Rede.Novo())
+                    byte[] dados = null;
+                    if (!forcado && File.Exists(cache))
                     {
-                        byte[] dados = wc.DownloadData(url);
-                        using (MemoryStream ms = new MemoryStream(dados))
-                        using (Bitmap skin = new Bitmap(ms))
+                        dados = File.ReadAllBytes(cache);
+                    }
+                    else
+                    {
+                        string url = urlMicrosoft;
+                        if (string.IsNullOrEmpty(url) && Skin.NomeValido(nome))
+                            url = Skin.UrlPeloNome(nome);
+                        if (string.IsNullOrEmpty(url))
                         {
-                            Bitmap rosto = new Bitmap(64, 64);
-                            using (Graphics g = Graphics.FromImage(rosto))
-                            {
-                                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-                                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-                                g.DrawImage(skin, new Rectangle(0, 0, 64, 64), new Rectangle(8, 8, 8, 8), GraphicsUnit.Pixel);
-                                if (skin.Width >= 64 && skin.Height >= 64)
-                                    g.DrawImage(skin, new Rectangle(0, 0, 64, 64), new Rectangle(40, 8, 8, 8), GraphicsUnit.Pixel);
-                            }
-                            BeginInvoke((MethodInvoker)delegate { fotoSkin.Image = rosto; });
+                            if (forcado)
+                                BeginInvoke((MethodInvoker)delegate {
+                                    fotoSkin.Image = null;
+                                    fotoSkin.Invalidate();
+                                    if (skinTexto != null)
+                                        skinTexto.Text = "Não achei skin para \"" + nome +
+                                            "\".\nNome inventado não tem skin.";
+                                    Avisar("Não achei skin para \"" + nome + "\". " +
+                                        "Se o nome for de um jogador de verdade, " +
+                                        "confira a escrita e tente de novo.", -1);
+                                });
+                            return;
                         }
+                        using (WebClient wc = Rede.Novo())
+                            dados = wc.DownloadData(url);
+                        try
+                        {
+                            Directory.CreateDirectory(pastaSkins);
+                            File.WriteAllBytes(cache, dados);
+                        }
+                        catch { }
+                    }
+                    using (MemoryStream ms = new MemoryStream(dados))
+                    using (Bitmap skin = new Bitmap(ms))
+                    {
+                        Bitmap personagem = Skin.MontarPersonagem(skin);
+                        BeginInvoke((MethodInvoker)delegate {
+                            Image antiga = fotoSkin.Image;
+                            fotoSkin.Image = personagem;
+                            if (antiga != null) antiga.Dispose();
+                            if (skinTexto != null)
+                                skinTexto.Text = conta.Tipo == "microsoft"
+                                    ? "Skin da sua conta Microsoft."
+                                    : "Skin de " + nome + ", da Mojang.";
+                        });
                     }
                 }
-                catch { }
+                catch
+                {
+                    if (forcado)
+                        BeginInvoke((MethodInvoker)delegate {
+                            Avisar("Não consegui buscar a skin agora. " +
+                                "Confira a internet e tente de novo.", -1);
+                        });
+                }
             });
             th.IsBackground = true;
             th.Start();
@@ -3573,33 +3959,10 @@ namespace ZimPlay
         // ----- etapa 3: mods e FPS -----
         void AplicarPresetLeve()
         {
-            string pasta = PastaDaInstancia(InstanciaAtual());
-            Directory.CreateDirectory(pasta);
-            string caminho = Path.Combine(pasta, "options.txt");
-            Dictionary<string, string> opcoes = new Dictionary<string, string>();
-            if (File.Exists(caminho))
-                foreach (string linha in File.ReadAllLines(caminho))
-                {
-                    int igual = linha.IndexOf(':');
-                    if (igual > 0) opcoes[linha.Substring(0, igual)] = linha.Substring(igual + 1);
-                }
-            // Ajustes pensados para PC fraco: ver menos longe, grafico rapido,
-            // sem nuvem, particula pouca, sem sincronia vertical travando.
-            opcoes["renderDistance"] = "6";
-            opcoes["simulationDistance"] = "5";
-            opcoes["graphicsMode"] = "0";
-            opcoes["clouds"] = "false";
-            opcoes["particles"] = "2";
-            opcoes["enableVsync"] = "false";
-            opcoes["maxFps"] = "120";
-            opcoes["entityDistanceScaling"] = "0.75";
-            opcoes["biomeBlendRadius"] = "1";
-            opcoes["ao"] = "false";
-            opcoes["mipmapLevels"] = "2";
-            StringBuilder sb = new StringBuilder();
-            foreach (KeyValuePair<string, string> par in opcoes)
-                sb.Append(par.Key).Append(':').Append(par.Value).Append('\n');
-            File.WriteAllText(caminho, sb.ToString());
+            // O pacote leve usa o perfil LEVE da Otimização (qualquer
+            // versão), que guarda cópia para voltar atrás.
+            Otimizacao.AplicarPerfil(PastaDaInstancia(InstanciaAtual()), "leve");
+            InstanciaAtual().PerfilGrafico = "leve";
             config.PresetLeveAplicado = true;
             SalvarConfig();
         }
@@ -4463,6 +4826,251 @@ namespace ZimPlay
         }
 
         // ----- aba Configurações -----
+        // ----- aba Otimização: deixar leve ou bonito em QUALQUER versão -----
+        void Otimizacoes()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            string pasta = PastaDaInstancia(instancia);
+            using (Form f = JanelaAba("Otimização do ZIM Play", 860, 680))
+            {
+                TituloAba(f, "Otimização do jogo",
+                    "Para a instância \"" + instancia.Nome + "\" (Minecraft " +
+                    instancia.Versao + "), em qualquer versão. Leve deixa o jogo " +
+                    "mais feio, mas roda bem melhor em PC fraco. Nada aqui apaga mundos, " +
+                    "e dá para voltar atrás.");
+                Dictionary<string, string> atuais = Otimizacao.LerOpcoes(pasta);
+
+                // --- perfis prontos ---
+                string[] perfis = new string[] { "leve", "equilibrado", "bonito" };
+                string[] titulosPerfil = new string[] {
+                    "LEVE\nroda liso em PC fraco",
+                    "EQUILIBRADO\nbonito sem pesar",
+                    "BONITO\ncapricho, pede PC forte" };
+                BotaoZim[] botoesPerfil = new BotaoZim[3];
+                string perfilEscolhido = instancia.PerfilGrafico;
+                Action pintarPerfis = delegate {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        botoesPerfil[i].Principal = perfis[i] == perfilEscolhido;
+                        botoesPerfil[i].Ativo = perfis[i] == perfilEscolhido;
+                        botoesPerfil[i].Invalidate();
+                    }
+                };
+
+                // --- ajuste fino ---
+                int y = 252;
+                Func<string, string[], int, ComboBox> linhaOpcao =
+                    delegate(string titulo, string[] opcoes, int escolhido)
+                {
+                    Label t = new Label {
+                        Text = titulo, Left = 28, Top = y + 6, Width = 430, Height = 28,
+                        Font = new Font("Segoe UI", 11F, FontStyle.Bold)
+                    };
+                    f.Controls.Add(t);
+                    ComboBox caixa = new ComboBox {
+                        Left = 480, Top = y, Width = 352, Height = 34,
+                        DropDownStyle = ComboBoxStyle.DropDownList,
+                        Font = new Font("Segoe UI", 11F), BackColor = Tema.Campo,
+                        ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
+                        Anchor = AnchorStyles.Right | AnchorStyles.Top
+                    };
+                    foreach (string o in opcoes) caixa.Items.Add(o);
+                    caixa.SelectedIndex = Math.Max(0, Math.Min(escolhido, opcoes.Length - 1));
+                    f.Controls.Add(caixa);
+                    y += 46;
+                    return caixa;
+                };
+                Func<string, int, int> numeroAtual = delegate(string chave, int padrao)
+                {
+                    string valor;
+                    int n;
+                    if (atuais.TryGetValue(chave, out valor) && int.TryParse(valor, out n))
+                        return n;
+                    return padrao;
+                };
+                Func<string, bool, bool> simAtual = delegate(string chave, bool padrao)
+                {
+                    string valor;
+                    if (atuais.TryGetValue(chave, out valor))
+                        return valor == "true" || valor == "1";
+                    return padrao;
+                };
+
+                int[] distancias = new int[] { 2, 4, 6, 8, 10, 12, 16 };
+                int distAtual = numeroAtual("renderDistance", 8);
+                int distEscolhida = 3;
+                for (int i = 0; i < distancias.Length; i++)
+                    if (distancias[i] <= distAtual) distEscolhida = i;
+                ComboBox caixaDistancia = linhaOpcao(
+                    "Ver longe (distância de visão): menor = bem mais leve",
+                    new string[] { "2 pedaços (mínimo)", "4 pedaços (leve)", "6 pedaços",
+                        "8 pedaços (normal)", "10 pedaços", "12 pedaços (bonito)",
+                        "16 pedaços (muito bonito e pesado)" }, distEscolhida);
+                ComboBox caixaGraficos = linhaOpcao("Gráficos:",
+                    new string[] { "Rápido (mais leve)", "Bonito", "Muito bonito (pesado)" },
+                    numeroAtual("graphicsMode", simAtual("fancyGraphics", true) ? 1 : 0));
+                ComboBox caixaParticulas = linhaOpcao("Partículas (fumaça, brilho, chuva):",
+                    new string[] { "Todas", "Poucas", "Mínimas (mais leve)" },
+                    numeroAtual("particles", 0));
+                ComboBox caixaNuvens = linhaOpcao("Nuvens:",
+                    new string[] { "Ligadas", "Desligadas (mais leve)" },
+                    simAtual("clouds", true) ? 0 : 1);
+                ComboBox caixaSombras = linhaOpcao("Sombras dos bichos e do personagem:",
+                    new string[] { "Ligadas", "Desligadas (mais leve)" },
+                    simAtual("entityShadows", true) ? 0 : 1);
+                int[] fpsValores = new int[] { 30, 60, 120, 260 };
+                int fpsAtual = numeroAtual("maxFps", 120);
+                int fpsEscolhido = 2;
+                for (int i = 0; i < fpsValores.Length; i++)
+                    if (fpsValores[i] <= fpsAtual) fpsEscolhido = i;
+                ComboBox caixaFps = linhaOpcao("FPS máximo:",
+                    new string[] { "30 (economiza o PC)", "60 (leve e liso)",
+                        "120", "Sem limite" }, fpsEscolhido);
+                ComboBox caixaVsync = linhaOpcao("Sincronia vertical (tira o corte na tela):",
+                    new string[] { "Desligada (mais FPS)", "Ligada (imagem firme)" },
+                    simAtual("enableVsync", false) ? 1 : 0);
+                int[] valoresMemoria = new int[] { 0, 1024, 1536, 2048, 3072, 4096 };
+                ComboBox caixaMemoria = linhaOpcao("Memória do jogo (RAM):",
+                    new string[] { "Automático (recomendado)", "1024 MB", "1536 MB",
+                        "2048 MB", "3072 MB", "4096 MB" },
+                    Math.Max(0, Array.IndexOf(valoresMemoria, config.MemoriaMB)));
+
+                // Clicar num perfil já arruma o ajuste fino junto, para a
+                // pessoa ver exatamente o que vai mudar antes de aplicar.
+                bool ajustando = false;
+                Action<string> mostrarPerfil = delegate(string perfil)
+                {
+                    ajustando = true;
+                    Dictionary<string, string> v = Otimizacao.ValoresDoPerfil(perfil);
+                    int dist = int.Parse(v["renderDistance"]);
+                    for (int i = 0; i < distancias.Length; i++)
+                        if (distancias[i] == dist) caixaDistancia.SelectedIndex = i;
+                    caixaGraficos.SelectedIndex = int.Parse(v["graphicsMode"]);
+                    caixaParticulas.SelectedIndex = int.Parse(v["particles"]);
+                    caixaNuvens.SelectedIndex = v["clouds"] == "true" ? 0 : 1;
+                    caixaSombras.SelectedIndex = v["entityShadows"] == "true" ? 0 : 1;
+                    int fps = int.Parse(v["maxFps"]);
+                    for (int i = 0; i < fpsValores.Length; i++)
+                        if (fpsValores[i] == fps) caixaFps.SelectedIndex = i;
+                    caixaVsync.SelectedIndex = v["enableVsync"] == "true" ? 1 : 0;
+                    ajustando = false;
+                };
+                for (int i = 0; i < 3; i++)
+                {
+                    int indice = i;
+                    botoesPerfil[i] = BotaoAba(f, titulosPerfil[i],
+                        28 + i * 272, 112, 256, 66, false, delegate {
+                            perfilEscolhido = perfis[indice];
+                            pintarPerfis();
+                            mostrarPerfil(perfilEscolhido);
+                        });
+                    botoesPerfil[i].Font = new Font("Segoe UI", 12F, FontStyle.Bold);
+                }
+                Label dicaPerfil = new Label {
+                    Text = "Toque num perfil e veja o ajuste fino mudar junto. " +
+                        "Depois aperte Aplicar. Vale para esta instância, em qualquer " +
+                        "versão, e combina com o pacote leve e com OptiFine.",
+                    Left = 28, Top = 188, Width = 804, Height = 44,
+                    ForeColor = TextoFraco, Font = new Font("Segoe UI", 11F),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
+                };
+                f.Controls.Add(dicaPerfil);
+                pintarPerfis();
+                if (perfilEscolhido == "leve" || perfilEscolhido == "equilibrado" ||
+                    perfilEscolhido == "bonito")
+                    mostrarPerfil(perfilEscolhido);
+
+                // Mexer no ajuste fino na mão vira "personalizado".
+                EventHandler virouPersonalizado = delegate {
+                    if (ajustando) return;
+                    if (perfilEscolhido != "personalizado")
+                    {
+                        perfilEscolhido = "personalizado";
+                        pintarPerfis();
+                    }
+                };
+                caixaDistancia.SelectedIndexChanged += virouPersonalizado;
+                caixaGraficos.SelectedIndexChanged += virouPersonalizado;
+                caixaParticulas.SelectedIndexChanged += virouPersonalizado;
+                caixaNuvens.SelectedIndexChanged += virouPersonalizado;
+                caixaSombras.SelectedIndexChanged += virouPersonalizado;
+                caixaFps.SelectedIndexChanged += virouPersonalizado;
+                caixaVsync.SelectedIndexChanged += virouPersonalizado;
+
+                BotaoZim aplicar = BotaoAba(f, "Aplicar nesta instância",
+                    28, f.ClientSize.Height - 64, 300, 46, true, delegate {
+                    try
+                    {
+                        Dictionary<string, string> valores =
+                            (perfilEscolhido == "leve" || perfilEscolhido == "equilibrado" ||
+                             perfilEscolhido == "bonito")
+                                ? Otimizacao.ValoresDoPerfil(perfilEscolhido)
+                                : new Dictionary<string, string>();
+                        int dist = distancias[caixaDistancia.SelectedIndex];
+                        valores["renderDistance"] = dist.ToString();
+                        valores["simulationDistance"] =
+                            Math.Max(4, dist - 2).ToString();
+                        valores["graphicsMode"] = caixaGraficos.SelectedIndex.ToString();
+                        valores["fancyGraphics"] =
+                            caixaGraficos.SelectedIndex > 0 ? "true" : "false";
+                        valores["particles"] = caixaParticulas.SelectedIndex.ToString();
+                        valores["clouds"] = caixaNuvens.SelectedIndex == 0 ? "true" : "false";
+                        valores["entityShadows"] =
+                            caixaSombras.SelectedIndex == 0 ? "true" : "false";
+                        valores["maxFps"] = fpsValores[caixaFps.SelectedIndex].ToString();
+                        valores["enableVsync"] =
+                            caixaVsync.SelectedIndex == 1 ? "true" : "false";
+                        Otimizacao.AplicarValores(pasta, valores);
+                        config.MemoriaMB = valoresMemoria[caixaMemoria.SelectedIndex];
+                        instancia.PerfilGrafico =
+                            string.IsNullOrEmpty(perfilEscolhido)
+                                ? "personalizado" : perfilEscolhido;
+                        SalvarConfig();
+                        string nomePerfil =
+                            instancia.PerfilGrafico == "leve" ? "LEVE" :
+                            instancia.PerfilGrafico == "bonito" ? "BONITO" :
+                            instancia.PerfilGrafico == "equilibrado" ? "EQUILIBRADO" :
+                            "personalizado";
+                        Avisar("Otimização " + nomePerfil + " aplicada na instância " +
+                            instancia.Nome + ". Aperte JOGAR e sinta a diferença.", 100);
+                        MessageBox.Show("Pronto! Otimização " + nomePerfil +
+                            " aplicada na instância \"" + instancia.Nome +
+                            "\" (Minecraft " + instancia.Versao + ").\n\n" +
+                            "Vale na próxima vez que abrir o jogo. Seus mundos " +
+                            "não foram tocados, e em Otimização dá para voltar " +
+                            "atrás quando quiser.",
+                            "Otimização", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        f.Close();
+                    }
+                    catch (Exception ex) { Erro("Não consegui aplicar a otimização.", ex); }
+                });
+                aplicar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                BotaoZim voltar = BotaoAba(f, "Voltar ao que estava",
+                    344, f.ClientSize.Height - 64, 240, 46, false, delegate {
+                    try
+                    {
+                        Otimizacao.VoltarAtras(pasta);
+                        instancia.PerfilGrafico = "";
+                        SalvarConfig();
+                        Avisar("Opções do jogo voltaram ao que estavam antes.", -1);
+                        MessageBox.Show("Pronto, as opções do jogo voltaram ao " +
+                            "que estavam antes da primeira otimização.",
+                            "Otimização", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        f.Close();
+                    }
+                    catch (Exception ex) { Erro("Não consegui voltar atrás.", ex); }
+                });
+                voltar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                voltar.Enabled = Otimizacao.TemCopia(pasta);
+                BotaoZim fechar = BotaoAba(f, "Fechar",
+                    f.ClientSize.Width - 188, f.ClientSize.Height - 64, 160, 46, false,
+                    delegate { f.Close(); });
+                fechar.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+                f.ShowDialog(this);
+            }
+        }
+
         void Configuracoes()
         {
             SomClique();
@@ -4631,8 +5239,12 @@ namespace ZimPlay
                 };
                 f.Controls.Add(idioma);
 
-                BotaoZim atualizar = BotaoAba(f, "Conferir atualização agora",
-                    28, f.ClientSize.Height - 64, 280, 44, true,
+                BotaoZim otimizar = BotaoAba(f, "Otimização do jogo",
+                    28, f.ClientSize.Height - 64, 240, 44, false,
+                    delegate { f.Close(); Otimizacoes(); });
+                otimizar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                BotaoZim atualizar = BotaoAba(f, "Conferir atualização",
+                    284, f.ClientSize.Height - 64, 240, 44, true,
                     delegate { f.Close(); Atualizar(); });
                 atualizar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
                 Label versao = new Label {

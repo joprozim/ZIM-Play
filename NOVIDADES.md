@@ -1,5 +1,13 @@
 # Novidades do ZIM Play
 
+## Versão 5.4.0 — otimização em qualquer versão, sua skin na tela e visual novo
+- Nova aba **Otimização** (também nas Configurações): perfis **LEVE**, **EQUILIBRADO** e **BONITO** para deixar o jogo mais leve ou mais bonito em **qualquer versão** do Minecraft, da antiga até a nova. O perfil LEVE deixa o jogo mais feio (ver menos longe, gráfico rápido, sem nuvens, partículas mínimas, sem sombras), mas roda bem melhor em PC fraco. O BONITO capricha no visual e pede um PC mais forte
+- Ajuste fino um por um: distância de visão, gráficos, partículas, nuvens, sombras, FPS máximo, sincronia vertical e memória do jogo. Tocar num perfil já mostra o ajuste fino mudando junto, para você ver o que vai mudar antes de aplicar. Mexer na mão vira perfil personalizado
+- A otimização mexe só nas opções da instância escolhida: não apaga mundos, não baixa nada, combina com o pacote leve e com OptiFine, e o botão **Voltar ao que estava** desfaz tudo, voltando às opções de antes da primeira otimização
+- **Sua skin aparecendo de verdade**: o cartão Seu Personagem agora mostra o personagem inteiro, de frente, com a roupa da skin. Com conta Microsoft, é a skin oficial da sua conta. No teste offline, se o nome digitado for de um jogador de verdade, o botão **Ver skin pelo nome** busca a skin pública dele nos endereços oficiais da Mojang e mostra aqui, igual aos launchers conhecidos, sem contornar login nenhum e sem site estranho. Nome inventado não tem skin: aí fica o personagem nosso e o ZIM Play explica na tela
+- Visual ainda mais bonito, sem copiar marca de ninguém: fundo com brilho de aurora e lua com halo, chão em blocos, cartões com sombra e faixa de cor, barra lateral em degradê com símbolo em cada botão, personagem em palco com brilho e botão JOGAR com brilho verde em volta
+- O atualizador continua o mesmo que já funcionava: faixa verde avisando, explicação do que chegou, um clique em Atualizar e a versão antiga some sozinha, sem apagar mundos, contas nem ajustes
+
 ## Versão 5.3.0 — loja completa, OptiFine sem caçar pasta e dados no %AppData%
 - Loja de mods, texturas e shaders bem mais completa: ao abrir já mostra os mais baixados que combinam com a sua versão e o seu carregador; dá para filtrar por categoria (otimização/FPS, aventura, magia, tecnologia e mais), ordenar por mais baixados, mais seguidos, mais novos ou atualizados há pouco, e procurar pelo nome
 - Clicando num item, aparece a foto, quem fez, quantos downloads e seguidores tem, as categorias e a descrição completa, tudo da fonte oficial (Modrinth). O que já está na instância aparece marcado com ✔

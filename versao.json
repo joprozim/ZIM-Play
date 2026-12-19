@@ -1,8 +1,8 @@
 {
-  "versao": "5.3.0",
-  "arquivo_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.3.0/ZIMPlay.exe",
+  "versao": "5.4.0",
+  "arquivo_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.4.0/ZIMPlay.exe",
   "arquivo_b64_url": "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/ZIMPlay.exe.b64",
-  "portatil_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.3.0/ZIMPlay-Portatil.zip",
-  "instalador_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.3.0/ZIMPlay-Instalador.exe",
-  "sha256": "5006bcedf0fa8eac149b24732620c291b6bf5f1313c937a63b0c264290d0da3f"
+  "portatil_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.4.0/ZIMPlay-Portatil.zip",
+  "instalador_url": "https://github.com/joprozim/ZIM-Play/releases/download/v5.4.0/ZIMPlay-Instalador.exe",
+  "sha256": "88b1994b5c9b13d7ca3cd93fca8336c5148d73cb7e1c4ffb4a6fa370373d9f2d"
 }
