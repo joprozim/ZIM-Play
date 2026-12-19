@@ -1,4 +1,4 @@
-// ZIM Play - launcher leve de Minecraft Java
+﻿// ZIM Play - launcher leve de Minecraft Java
 // C# WinForms + .NET Framework: roda no Windows 7, 8, 10 e 11.
 // Sem navegador embutido, sem anuncio, sem rastreio.
 // Jogo: somente fontes oficiais da Mojang, com conferencia SHA-1.
@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.0.1.0")]
-[assembly: AssemblyFileVersion("5.0.1.0")]
+[assembly: AssemblyVersion("5.1.0.0")]
+[assembly: AssemblyFileVersion("5.1.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.0.1";
+        public const string VersaoLauncher = "5.1.0";
         [STAThread]
         static void Main(string[] args)
         {
@@ -104,8 +104,70 @@ namespace ZimPlay
     {
         public static string BaixarTexto(string url)
         {
-            using (WebClient wc = Novo())
-                return Encoding.UTF8.GetString(wc.DownloadData(url));
+            try
+            {
+                using (WebClient wc = Novo())
+                    return Encoding.UTF8.GetString(wc.DownloadData(url));
+            }
+            catch (WebException ex) { throw new Exception(Traduzir(ex, url)); }
+        }
+        // Traduz erro de rede para português simples, dizendo o que fazer.
+        // Nada de "400 Bad Request" cru na tela da pessoa.
+        public static string Traduzir(WebException ex, string url)
+        {
+            string servidor = "o servidor";
+            try { servidor = new Uri(url).Host; } catch { }
+            int codigo = 0;
+            if (ex.Response != null)
+                codigo = (int)((HttpWebResponse)ex.Response).StatusCode;
+            if (codigo == 400)
+                return servidor + " recusou o pedido (erro 400). " +
+                    "Isso costuma acontecer quando o carregador ou mod escolhido não existe " +
+                    "para esta versão do Minecraft. Confira a versão e o carregador na aba Carregadores.";
+            if (codigo == 401 || codigo == 403)
+                return servidor + " não liberou o acesso (erro " + codigo + "). " +
+                    "Pode ser login vencido ou o site pedindo entrar pela página oficial dele.";
+            if (codigo == 404)
+                return "não achei esse arquivo em " + servidor + " (erro 404). " +
+                    "Ele pode não existir para esta versão do Minecraft. Tente outra versão ou outro carregador.";
+            if (codigo == 429)
+                return servidor + " pediu para esperar um pouco (muitos pedidos seguidos). " +
+                    "Espere um minuto e tente de novo.";
+            if (codigo >= 500)
+                return servidor + " está com problema agora (erro " + codigo + "). " +
+                    "Não é culpa do seu PC: espere um pouco e tente de novo.";
+            if (ex.Status == WebExceptionStatus.Timeout)
+                return "a internet demorou demais para responder (" + servidor + "). " +
+                    "Confira sua conexão e tente de novo.";
+            if (ex.Status == WebExceptionStatus.NameResolutionFailure ||
+                ex.Status == WebExceptionStatus.ConnectFailure)
+                return "não consegui falar com " + servidor + ". " +
+                    "Confira se a internet está funcionando e tente de novo.";
+            if (ex.Status == WebExceptionStatus.SecureChannelFailure)
+                return "a conexão segura com " + servidor + " falhou. " +
+                    "Confira a data e a hora do Windows (data errada quebra site seguro) e tente de novo.";
+            return "a rede falhou falando com " + servidor + " (" + ex.Message + "). " +
+                "Confira a internet e tente de novo.";
+        }
+        public static string TraduzirGeral(Exception ex)
+        {
+            WebException web = ex as WebException;
+            if (web != null) return Traduzir(web, "");
+            string m = ex.Message;
+            if (m.IndexOf("400") >= 0 && m.IndexOf("Bad Request", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "o servidor recusou o pedido (erro 400). Isso costuma acontecer quando o " +
+                    "carregador ou mod escolhido não existe para esta versão do Minecraft. " +
+                    "Confira a versão e o carregador na aba Carregadores.";
+            if (m.IndexOf("404") >= 0)
+                return "arquivo não encontrado no servidor (erro 404). Ele pode não existir " +
+                    "para esta versão. Tente outra versão ou outro carregador.";
+            if (m.IndexOf("403") >= 0)
+                return "o servidor não liberou o acesso (erro 403). Pode ser login vencido " +
+                    "ou o site pedindo entrar pela página oficial dele.";
+            if (m.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("tempo limite", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "a internet demorou demais para responder. Confira sua conexão e tente de novo.";
+            return m;
         }
         public static WebClient Novo()
         {
@@ -219,12 +281,18 @@ namespace ZimPlay
     {
         public string Nome = "Principal";
         public string Versao = "1.16.5";
-        public string Loader = "vanilla"; // vanilla | fabric
+        public string Loader = "vanilla"; // vanilla | fabric | quilt | forge | neoforge | optifine
+        public string LoaderVersao = "";
         public string Servidor = "";
         public long SegundosJogados = 0;
         public override string ToString()
         {
-            return Nome + "  -  " + Versao + (Loader == "fabric" ? " + Fabric (leve)" : "");
+            string nomeLoader = Loader == "fabric" ? " + Fabric (leve)" :
+                Loader == "quilt" ? " + Quilt" :
+                Loader == "forge" ? " + Forge" :
+                Loader == "neoforge" ? " + NeoForge" :
+                Loader == "optifine" ? " + OptiFine" : "";
+            return Nome + "  -  " + Versao + nomeLoader;
         }
     }
 
@@ -240,6 +308,11 @@ namespace ZimPlay
         public string PapelDeFundo = "";
         public string ClientIdMicrosoft = ""; // ID publico do app proprio, aprovado pela Mojang
         public bool PresetLeveAplicado = false;
+        public int MemoriaMB = 0; // 0 = automático pelo tamanho da RAM do PC
+        public string JavaCaminho = ""; // vazio = Java automático do ZIM Play
+        public bool ConferirAtualizacaoAoAbrir = true;
+        public bool Avisos = true;
+        public string Idioma = "Português (Brasil)";
     }
 
     static class Cofre
@@ -269,7 +342,7 @@ namespace ZimPlay
             {
                 Marshal.Copy(dados, 0, entrada.pbData, dados.Length);
                 if (!CryptProtectData(ref entrada, "ZIM Play", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref saida))
-                    throw new Exception("o Windows nao conseguiu proteger a chave da conta.");
+                    throw new Exception("o Windows não conseguiu proteger a chave da conta.");
                 byte[] resultado = new byte[saida.cbData];
                 Marshal.Copy(saida.pbData, resultado, 0, saida.cbData);
                 return Convert.ToBase64String(resultado);
@@ -324,7 +397,7 @@ namespace ZimPlay
             string codigoCurto = J.Txt(inicio, "user_code");
             string endereco = J.Txt(inicio, "verification_uri");
             if (codigoAparelho == null)
-                throw new Exception(ExplicarErro(inicio, "a Microsoft nao aceitou comecar o login."));
+                throw new Exception(ExplicarErro(inicio, "a Microsoft não aceitou começar o login."));
             mostrarCodigo(codigoCurto, endereco == null ? "https://www.microsoft.com/link" : endereco);
 
             int espera = 5;
@@ -346,16 +419,16 @@ namespace ZimPlay
                 string erro = J.Txt(resp, "error");
                 if (erro == "authorization_pending") continue;
                 if (erro == "slow_down") { espera += 2; continue; }
-                throw new Exception(ExplicarErro(resp, "o login foi cancelado ou o codigo venceu. Tente de novo."));
+                throw new Exception(ExplicarErro(resp, "o login foi cancelado ou o código venceu. Tente de novo."));
             }
-            if (tokenMs == null) throw new Exception("o codigo venceu. Aperte o botao de entrar e tente de novo.");
+            if (tokenMs == null) throw new Exception("o código venceu. Aperte o botão de entrar e tente de novo.");
             return Completar(tokenMs);
         }
 
         public static Conta Renovar(string clientId, Conta conta)
         {
             string refresh = Cofre.Desproteger(conta.RefreshProtegido);
-            if (refresh.Length == 0) throw new Exception("a chave guardada venceu. Entre de novo com o codigo curto.");
+            if (refresh.Length == 0) throw new Exception("a chave guardada venceu. Entre de novo com o código curto.");
             Dictionary<string, object> resp = Rede.PostForm(
                 "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
                 new Dictionary<string, string> {
@@ -365,7 +438,7 @@ namespace ZimPlay
                     { "scope", "XboxLive.signin offline_access" }
                 });
             if (J.Txt(resp, "access_token") == null)
-                throw new Exception(ExplicarErro(resp, "nao consegui renovar seu login. Entre de novo com o codigo curto."));
+                throw new Exception(ExplicarErro(resp, "não consegui renovar seu login. Entre de novo com o código curto."));
             Conta nova = Completar(resp);
             conta.Nome = nova.Nome; conta.Uuid = nova.Uuid; conta.SkinUrl = nova.SkinUrl;
             conta.AccessToken = nova.AccessToken;
@@ -384,7 +457,7 @@ namespace ZimPlay
             Dictionary<string, object> xbox = Rede.PostJson(
                 "https://user.auth.xboxlive.com/user/authenticate", corpoXbox, null);
             string tokenXbox = J.Txt(xbox, "Token");
-            if (tokenXbox == null) throw new Exception(ExplicarErro(xbox, "a Xbox Live nao aceitou o login. Confira se sua conta tem perfil Xbox."));
+            if (tokenXbox == null) throw new Exception(ExplicarErro(xbox, "a Xbox Live não aceitou o login. Confira se sua conta tem perfil Xbox."));
 
             // XSTS (permissao para o Minecraft)
             string corpoXsts = "{\"Properties\":{\"SandboxId\":\"RETAIL\",\"UserTokens\":[\"" + tokenXbox +
@@ -396,7 +469,7 @@ namespace ZimPlay
             foreach (object item in J.Lista(J.Pegar(J.Obj(J.Pegar(xsts, "DisplayClaims")), "xui")))
                 uhs = J.Txt(J.Obj(item), "uhs");
             if (tokenXsts == null || uhs == null)
-                throw new Exception(ExplicarErro(xsts, "a Xbox nao liberou o acesso ao Minecraft para esta conta."));
+                throw new Exception(ExplicarErro(xsts, "a Xbox não liberou o acesso ao Minecraft para esta conta."));
 
             // Minecraft
             Dictionary<string, object> mc = Rede.PostJson(
@@ -407,16 +480,16 @@ namespace ZimPlay
             {
                 string corpo = J.Txt(mc, "_corpo") ?? "";
                 if (corpo.IndexOf("Invalid app registration", StringComparison.OrdinalIgnoreCase) >= 0)
-                    throw new Exception("o aplicativo do ZIM Play ainda nao foi aprovado pela Mojang. " +
-                        "Isso leva dias e nao depende de voce: assim que aprovarem, o login passa a funcionar.");
-                throw new Exception(ExplicarErro(mc, "o Minecraft nao aceitou o login."));
+                    throw new Exception("o aplicativo do ZIM Play ainda não foi aprovado pela Mojang. " +
+                        "Isso leva dias e não depende de você: assim que aprovarem, o login passa a funcionar.");
+                throw new Exception(ExplicarErro(mc, "o Minecraft não aceitou o login."));
             }
 
             Dictionary<string, object> perfil = Rede.GetJson(
                 "https://api.minecraftservices.com/minecraft/profile", acessoMc);
             string nome = J.Txt(perfil, "name");
             if (nome == null)
-                throw new Exception("esta conta Microsoft nao tem Minecraft Java comprado. " +
+                throw new Exception("esta conta Microsoft não tem Minecraft Java comprado. " +
                     "Confira se entrou com a conta certa.");
             Conta conta = new Conta();
             conta.Nome = nome;
@@ -436,9 +509,9 @@ namespace ZimPlay
         {
             string descricao = J.Txt(resp, "error_description");
             string erro = J.Txt(resp, "error");
-            if (erro == "access_denied") return "voce cancelou o login na pagina da Microsoft.";
+            if (erro == "access_denied") return "você cancelou o login na página da Microsoft.";
             if (descricao != null && descricao.IndexOf("AADSTS700016", StringComparison.Ordinal) >= 0)
-                return "o ID do aplicativo nao foi encontrado na Microsoft. Confira o ID colado nas configuracoes.";
+                return "o ID do aplicativo não foi encontrado na Microsoft. Confira o ID colado nas configurações.";
             return padrao;
         }
 
@@ -472,8 +545,8 @@ namespace ZimPlay
             catch (WebException ex)
             {
                 int codigo = ex.Response == null ? 0 : (int)((HttpWebResponse)ex.Response).StatusCode;
-                throw new Exception("a Mojang nao aceitou essa skin (erro " + codigo +
-                    "). Confira se a imagem e um PNG de skin de Minecraft (64x64).");
+                throw new Exception("a Mojang não aceitou essa skin (erro " + codigo +
+                    "). Confira se a imagem é um PNG de skin de Minecraft (64x64).");
             }
         }
         static void Escrever(Stream s, string texto)
@@ -489,7 +562,7 @@ namespace ZimPlay
         {
             foreach (char c in Path.GetInvalidFileNameChars()) nome = nome.Replace(c, '-');
             nome = nome.Trim();
-            return nome.Length == 0 ? "Instancia" : nome;
+            return nome.Length == 0 ? "Instância" : nome;
         }
         public static void CopiarPasta(string origem, string destino, Action<string> avisar)
         {
@@ -530,6 +603,10 @@ namespace ZimPlay
         readonly Action<string, int> avisar;
         public bool Reparar = false;
         public bool SomenteConferir = false;
+        public int MemoriaMB = 0;
+        public string JavaCaminho = "";
+        string modeloArgumentos; // quando o carregador manda o modelo dele
+        List<string> argumentosJvmExtra = new List<string>();
 
         public Motor(string raiz, Instancia instancia, Conta conta, Action<string, int> avisar)
         {
@@ -544,7 +621,7 @@ namespace ZimPlay
                 // A instancia Principal continua usando a pasta antiga, para
                 // nao perder os mundos de quem ja jogava na etapa 1.
                 if (instancia.Nome == "Principal") return Path.Combine(raiz, "jogo");
-                return Path.Combine(raiz, "instancias", Arquivos.LimparNome(instancia.Nome));
+                return Path.Combine(raiz, "instâncias", Arquivos.LimparNome(instancia.Nome));
             }
         }
 
@@ -556,7 +633,8 @@ namespace ZimPlay
             Directory.CreateDirectory(Path.GetDirectoryName(destino));
             avisar(rotulo, pct);
             string tmp = destino + ".baixando";
-            using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, tmp);
+            try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, tmp); }
+            catch (WebException ex) { throw new Exception(Rede.Traduzir(ex, url)); }
             if (shaEsperado != null && Rede.Sha1(tmp) != shaEsperado)
             {
                 File.Delete(tmp);
@@ -566,28 +644,55 @@ namespace ZimPlay
             File.Move(tmp, destino);
         }
 
-        int JavaNecessario(string versao)
+        public static int JavaNecessario(string versao, Dictionary<string, object> dados)
         {
+            // A própria Mojang diz o Java certo de cada versão.
+            if (dados != null)
+            {
+                object maior = J.Pegar(J.Obj(J.Pegar(dados, "javaVersion")), "majorVersion");
+                int java;
+                if (maior != null && int.TryParse(maior.ToString(), out java) && java > 0)
+                    return java == 16 ? 17 : java; // Java 17 roda o que pede 16
+            }
             string[] p = versao.Split('.');
-            int menor = 0, patch = 0;
+            int primeiro = 1, menor = 0, patch = 0;
+            if (p.Length > 0) int.TryParse(p[0], out primeiro);
             if (p.Length > 1) int.TryParse(p[1], out menor);
             if (p.Length > 2) int.TryParse(p[2], out patch);
+            if (primeiro > 1) return 25; // versões novas (26.x em diante)
             if (menor <= 16) return 8;
             if (menor < 20 || (menor == 20 && patch <= 4)) return 17;
             return 21;
         }
+        public static bool VersaoMaiorQue(string versao, string limite)
+        {
+            return Atualizador.CompararVersoes(
+                versao.Split('-')[0].Split(' ')[0], limite) > 0;
+        }
 
+        public string GarantirJavaPublico(int versaoJava) { return GarantirJava(versaoJava); }
         string GarantirJava(int versaoJava)
         {
+            if (!string.IsNullOrEmpty(JavaCaminho) && File.Exists(JavaCaminho))
+                return JavaCaminho;
             string pasta = Path.Combine(raiz, "java", versaoJava.ToString());
             string exe = Path.Combine(pasta, "bin", "javaw.exe");
             if (File.Exists(exe) && !Reparar) return exe;
             if (File.Exists(exe)) return exe;
-            avisar("Baixando o Java " + versaoJava + " certo pra essa versao (fonte oficial Adoptium)...", 8);
+            avisar("Baixando o Java " + versaoJava + " certo pra essa versão (fonte oficial Adoptium)...", 8);
+            string arquitetura = Environment.Is64BitOperatingSystem ? "x64" : "x86";
             string api = "https://api.adoptium.net/v3/binary/latest/" + versaoJava +
-                "/ga/windows/x64/jre/hotspot/normal/eclipse";
+                "/ga/windows/" + arquitetura + "/jre/hotspot/normal/eclipse";
             string zip = Path.Combine(raiz, "java" + versaoJava + ".zip");
-            using (WebClient wc = Rede.Novo()) wc.DownloadFile(api, zip);
+            try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(api, zip); }
+            catch (WebException ex)
+            {
+                throw new Exception("não consegui baixar o Java " + versaoJava + ". " +
+                    Rede.Traduzir(ex, api) +
+                    (versaoJava > 8 && !Environment.Is64BitOperatingSystem
+                        ? " Neste Windows de 32 bits, o Java novo nem existe: use versões até a 1.16.5."
+                        : ""));
+            }
             string extraido = Path.Combine(raiz, "java", "extraindo" + versaoJava);
             if (Directory.Exists(extraido)) Directory.Delete(extraido, true);
             ZipFile.ExtractToDirectory(zip, extraido);
@@ -596,7 +701,7 @@ namespace ZimPlay
             Directory.CreateDirectory(Path.GetDirectoryName(pasta));
             if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
             Directory.Move(dirs.Length > 0 ? dirs[0] : extraido, pasta);
-            if (!File.Exists(exe)) throw new Exception("o Java baixado nao veio completo. Tente de novo.");
+            if (!File.Exists(exe)) throw new Exception("o Java baixado não veio completo. Tente de novo.");
             return exe;
         }
 
@@ -622,7 +727,7 @@ namespace ZimPlay
         public Process PrepararEAbrir()
         {
             string versao = instancia.Versao;
-            avisar("Procurando a versao " + versao + " na Mojang...", 3);
+            avisar("Procurando a versão " + versao + " na Mojang...", 3);
             Dictionary<string, object> manifesto = J.Ler(Rede.BaixarTexto(
                 "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"));
             string urlVersao = null;
@@ -631,7 +736,7 @@ namespace ZimPlay
                 Dictionary<string, object> v = J.Obj(item);
                 if (J.Txt(v, "id") == versao) { urlVersao = J.Txt(v, "url"); break; }
             }
-            if (urlVersao == null) throw new Exception("versao " + versao + " nao encontrada na lista oficial.");
+            if (urlVersao == null) throw new Exception("versão " + versao + " não encontrada na lista oficial.");
 
             Dictionary<string, object> dados = J.Ler(Rede.BaixarTexto(urlVersao));
             string pastaVersao = Path.Combine(raiz, "versions", versao);
@@ -656,8 +761,20 @@ namespace ZimPlay
                 Dictionary<string, object> lib = J.Obj(libs[i]);
                 object regras = J.Pegar(lib, "rules");
                 if (regras != null && !RegraPermiteWindows(regras)) continue;
-                Dictionary<string, object> downloads = J.Obj(lib["downloads"]);
                 int pct = 20 + (int)(30.0 * i / Math.Max(1, libs.Count));
+                Dictionary<string, object> downloads = J.Obj(J.Pegar(lib, "downloads"));
+                if (J.Pegar(downloads, "artifact") == null && J.Txt(lib, "name") != null)
+                {
+                    string caminhoLib = CaminhoMaven(J.Txt(lib, "name"));
+                    string baseLib = J.Txt(lib, "url") ?? "https://libraries.minecraft.net/";
+                    if (!baseLib.EndsWith("/")) baseLib += "/";
+                    string destinoLib = Path.Combine(raiz, "libraries",
+                        caminhoLib.Replace('/', Path.DirectorySeparatorChar));
+                    BaixarConferindo(baseLib + caminhoLib, destinoLib, null,
+                        "Baixando peças do jogo...", pct);
+                    classpath.Add(destinoLib);
+                    continue;
+                }
                 object artefato = J.Pegar(downloads, "artifact");
                 if (artefato != null)
                 {
@@ -665,20 +782,22 @@ namespace ZimPlay
                     string destino = Path.Combine(raiz, "libraries",
                         J.Txt(a, "path").Replace('/', Path.DirectorySeparatorChar));
                     BaixarConferindo(J.Txt(a, "url"), destino, J.Txt(a, "sha1"),
-                        "Baixando pecas do jogo (" + (i + 1) + "/" + libs.Count + ")...", pct);
+                        "Baixando peças do jogo (" + (i + 1) + "/" + libs.Count + ")...", pct);
                     classpath.Add(destino);
                 }
                 object classifs = J.Pegar(downloads, "classifiers");
                 if (classifs != null)
                 {
                     object nat = J.Pegar(J.Obj(classifs), "natives-windows");
+                    if (nat == null) nat = J.Pegar(J.Obj(classifs), "natives-windows-64");
+                    if (nat == null) nat = J.Pegar(J.Obj(classifs), "natives-windows-32");
                     if (nat != null)
                     {
                         Dictionary<string, object> n = J.Obj(nat);
                         string destino = Path.Combine(raiz, "libraries",
                             J.Txt(n, "path").Replace('/', Path.DirectorySeparatorChar));
                         BaixarConferindo(J.Txt(n, "url"), destino, J.Txt(n, "sha1"),
-                            "Baixando pecas do Windows...", pct);
+                            "Baixando peças do Windows...", pct);
                         using (ZipArchive zip = ZipFile.OpenRead(destino))
                             foreach (ZipArchiveEntry e in zip.Entries)
                                 if (e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
@@ -688,8 +807,12 @@ namespace ZimPlay
             }
 
             string classePrincipal = J.Txt(dados, "mainClass");
-            if (instancia.Loader == "fabric")
-                classePrincipal = PrepararFabric(versao, classpath);
+            if (instancia.Loader == "fabric" || instancia.Loader == "quilt")
+                classePrincipal = PrepararFabricQuilt(instancia.Loader, versao, classpath);
+            else if (instancia.Loader == "forge" || instancia.Loader == "neoforge")
+                classePrincipal = PrepararInstalador(instancia.Loader, versao, dados, classpath);
+            else if (instancia.Loader == "optifine")
+                classePrincipal = PrepararOptiFine(versao, classpath);
             classpath.Add(jarJogo);
 
             Dictionary<string, object> indice = J.Obj(dados["assetIndex"]);
@@ -712,12 +835,30 @@ namespace ZimPlay
                 feitos++;
             }
 
+            object virtualObj = J.Pegar(indice, "virtual");
+            bool virtual = virtualObj != null &&
+                virtualObj.ToString().ToLowerInvariant() == "true";
+            if (virtual)
+            {
+                string pastaVirtual = Path.Combine(raiz, "assets", "virtual", idIndice);
+                foreach (KeyValuePair<string, object> par in objetos)
+                {
+                    string hashV = J.Txt(J.Obj(par.Value), "hash");
+                    string origemV = Path.Combine(raiz, "assets", "objects",
+                        hashV.Substring(0, 2), hashV);
+                    string destinoV = Path.Combine(pastaVirtual,
+                        par.Key.Replace('/', Path.DirectorySeparatorChar));
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinoV));
+                    if (!File.Exists(destinoV) && File.Exists(origemV))
+                        File.Copy(origemV, destinoV);
+                }
+            }
             if (SomenteConferir)
             {
-                avisar("Conferencia pronta: arquivos do jogo inteiros e certinhos.", 100);
+                avisar("Conferência pronta: arquivos do jogo inteiros e certinhos.", 100);
                 return null;
             }
-            string java = GarantirJava(JavaNecessario(versao));
+            string java = GarantirJava(JavaNecessario(versao, dados));
             avisar("Abrindo o Minecraft " + versao + "...", 97);
             string argumentos = MontarArgumentos(dados, classePrincipal, pastaJogo, pastaNativas, classpath, idIndice);
             ProcessStartInfo psi = new ProcessStartInfo {
@@ -727,16 +868,39 @@ namespace ZimPlay
                 UseShellExecute = false
             };
             Process p = Process.Start(psi);
-            if (p == null) throw new Exception("o jogo nao quis abrir.");
+            if (p == null) throw new Exception("o jogo não quis abrir.");
             return p;
         }
 
-        // Fabric oficial: perfil publicado pelo proprio Fabric (meta.fabricmc.net)
-        string PrepararFabric(string versao, List<string> classpath)
+        // ---------- carregadores (Fabric, Quilt, Forge, NeoForge, OptiFine) ----------
+        // Fabric e Quilt: perfil oficial publicado por eles (meta), um clique.
+        // NeoForge: instalador oficial do maven deles, um clique.
+        // Forge e OptiFine: pedem para baixar pela página oficial (anúncio/regra
+        // deles). A pessoa baixa lá e escolhe o arquivo aqui; o ZIM Play instala
+        // localmente sem redistribuir nada.
+        string PrepararFabricQuilt(string tipo, string versao, List<string> classpath)
         {
-            avisar("Preparando o Fabric (leve) para a " + versao + "...", 52);
-            ArrayList loaders = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(
-                "https://meta.fabricmc.net/v2/versions/loader/" + versao)));
+            string nome = tipo == "fabric" ? "Fabric" : "Quilt";
+            avisar("Preparando o " + nome + " para a " + versao + "...", 52);
+            string api = tipo == "fabric"
+                ? "https://meta.fabricmc.net/v2/versions/loader/" + versao
+                : "https://meta.quiltmc.org/v3/versions/loader/" + versao;
+            ArrayList loaders;
+            try
+            {
+                loaders = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(api)));
+            }
+            catch (Exception)
+            {
+                // Era exatamente este o erro 400 da 1.12.2: o Fabric não existe
+                // para versões antigas. Agora explica e mostra o caminho.
+                throw new Exception("o " + nome + " não existe para o Minecraft " + versao + ". " +
+                    (tipo == "fabric"
+                        ? "O Fabric começa na 1.14. Para a " + versao + ", o caminho é Forge + OptiFine " +
+                          "(aba Carregadores), ou trocar para a 1.16.5 e usar o botão Deixar leve."
+                        : "O Quilt começa na 1.14. Para a " + versao + ", use Forge + OptiFine " +
+                          "na aba Carregadores, ou jogue sem carregador."));
+            }
             string loaderVersao = null;
             foreach (object item in loaders)
             {
@@ -746,33 +910,264 @@ namespace ZimPlay
                 { loaderVersao = J.Txt(loader, "version"); break; }
                 if (loaderVersao == null) loaderVersao = J.Txt(loader, "version");
             }
-            if (loaderVersao == null)
-                throw new Exception("o Fabric nao tem versao para o Minecraft " + versao +
-                    ". Use a 1.16.5 para o pacote leve, ou jogue sem mods nesta versao.");
-            Dictionary<string, object> perfil = J.Ler(Rede.BaixarTexto(
-                "https://meta.fabricmc.net/v2/versions/loader/" + versao + "/" + loaderVersao + "/profile/json"));
+            if (loaderVersao == null || loaders.Count == 0)
+                throw new Exception("o " + nome + " não tem versão para o Minecraft " + versao +
+                    ". Veja as opções na aba Carregadores.");
+            instancia.LoaderVersao = loaderVersao;
+            string urlPerfil = tipo == "fabric"
+                ? "https://meta.fabricmc.net/v2/versions/loader/" + versao + "/" + loaderVersao + "/profile/json"
+                : "https://meta.quiltmc.org/v3/versions/loader/" + versao + "/" + loaderVersao + "/profile/json";
+            Dictionary<string, object> perfil = J.Ler(Rede.BaixarTexto(urlPerfil));
             foreach (object item in J.Lista(J.Pegar(perfil, "libraries")))
             {
                 Dictionary<string, object> lib = J.Obj(item);
-                string nome = J.Txt(lib, "name");
-                string baseUrl = J.Txt(lib, "url") ?? "https://maven.fabricmc.net/";
+                string nomeLib = J.Txt(lib, "name");
+                string baseUrl = J.Txt(lib, "url") ??
+                    (tipo == "fabric" ? "https://maven.fabricmc.net/" : "https://maven.quiltmc.org/repository/release/");
                 if (!baseUrl.EndsWith("/")) baseUrl += "/";
-                string caminho = CaminhoMaven(nome);
+                string caminho = CaminhoMaven(nomeLib);
                 string destino = Path.Combine(raiz, "libraries",
                     caminho.Replace('/', Path.DirectorySeparatorChar));
                 BaixarConferindo(baseUrl + caminho, destino, null,
-                    "Baixando peca do Fabric...", 53);
+                    "Baixando peça do " + nome + "...", 53);
                 classpath.Add(destino);
             }
             string classe = J.Txt(perfil, "mainClass");
-            return classe ?? "net.fabricmc.loader.impl.launch.knot.KnotClient";
+            return classe ?? (tipo == "fabric"
+                ? "net.fabricmc.loader.impl.launch.knot.KnotClient"
+                : "org.quiltmc.loader.impl.launch.knot.KnotClient");
+        }
+
+        public string PastaPerfilLoader()
+        {
+            return Path.Combine(raiz, "loaders", Arquivos.LimparNome(instancia.Nome));
+        }
+
+        // Instala um instalador oficial (Forge/NeoForge) numa pasta própria da
+        // instância, usando o próprio instalador deles. Nada é redistribuído.
+        public static void InstalarPerfil(string raiz, Instancia instancia, string instaladorJar,
+            string javaExe, Action<string, int> avisar)
+        {
+            string pasta = Path.Combine(raiz, "loaders", Arquivos.LimparNome(instancia.Nome));
+            Directory.CreateDirectory(Path.Combine(pasta, "versions"));
+            Directory.CreateDirectory(Path.Combine(pasta, "libraries"));
+            string perfis = Path.Combine(pasta, "launcher_profiles.json");
+            if (!File.Exists(perfis))
+                File.WriteAllText(perfis, "{\"profiles\":{},\"selectedProfile\":\"ZIM Play\"}");
+            avisar("Instalando o carregador com o instalador oficial dele...", 30);
+            ProcessStartInfo psi = new ProcessStartInfo {
+                FileName = javaExe,
+                Arguments = "-jar \"" + instaladorJar + "\" --installClient \"" + pasta + "\"",
+                WorkingDirectory = pasta,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            using (Process proc = Process.Start(psi))
+            {
+                string saida = proc.StandardOutput.ReadToEnd();
+                string erros = proc.StandardError.ReadToEnd();
+                proc.WaitForExit(300000);
+                if (AcharJsonPerfil(pasta, instancia.Versao) == null)
+                    throw new Exception("o instalador não terminou de instalar. " +
+                        "Confira se o arquivo é o instalador certo para o Minecraft " +
+                        instancia.Versao + " e tente de novo. " +
+                        (erros.Length > 0 ? "Detalhe: " + erros.Substring(0, Math.Min(300, erros.Length)) : ""));
+            }
+            avisar("Carregador instalado nesta instância.", 60);
+        }
+
+        public static string AcharJsonPerfil(string pastaPerfil, string versaoMc)
+        {
+            string pastaVersoes = Path.Combine(pastaPerfil, "versions");
+            if (!Directory.Exists(pastaVersoes)) return null;
+            string melhor = null;
+            foreach (string dir in Directory.GetDirectories(pastaVersoes))
+            {
+                string nomeDir = Path.GetFileName(dir);
+                if (nomeDir == versaoMc) continue; // vanilla não é perfil de carregador
+                foreach (string json in Directory.GetFiles(dir, "*.json"))
+                    melhor = json;
+            }
+            return melhor;
+        }
+
+        string PrepararInstalador(string tipo, string versao,
+            Dictionary<string, object> dados, List<string> classpath)
+        {
+            string nome = tipo == "forge" ? "Forge" : "NeoForge";
+            string pastaPerfil = PastaPerfilLoader();
+            string jsonPerfil = AcharJsonPerfil(pastaPerfil, versao);
+            if (jsonPerfil == null && tipo == "neoforge")
+            {
+                // NeoForge permite baixar o instalador oficial do maven deles.
+                string instalador = BaixarInstaladorNeoForge(versao);
+                string java = GarantirJava(JavaNecessario(versao, dados));
+                InstalarPerfil(raiz, instancia, instalador, java, avisar);
+                jsonPerfil = AcharJsonPerfil(pastaPerfil, versao);
+            }
+            if (jsonPerfil == null)
+                throw new Exception("o " + nome + " ainda não foi instalado nesta instância. " +
+                    "Abra a aba Carregadores: lá você baixa o instalador na página oficial do " +
+                    nome + " e escolhe o arquivo aqui. O ZIM Play instala sozinho depois disso, " +
+                    "sem apagar seus mundos.");
+            avisar("Preparando o " + nome + " para a " + versao + "...", 52);
+            Dictionary<string, object> perfil = J.Ler(File.ReadAllText(jsonPerfil));
+            foreach (object item in J.Lista(J.Pegar(perfil, "libraries")))
+            {
+                Dictionary<string, object> lib = J.Obj(item);
+                object regras = J.Pegar(lib, "rules");
+                if (regras != null && !RegraPermiteWindows(regras)) continue;
+                Dictionary<string, object> downloads = J.Obj(J.Pegar(lib, "downloads"));
+                Dictionary<string, object> artefato = J.Obj(J.Pegar(downloads, "artifact"));
+                string caminhoRel = J.Txt(artefato, "path");
+                if (caminhoRel == null && J.Txt(lib, "name") != null)
+                    caminhoRel = CaminhoMaven(J.Txt(lib, "name"));
+                if (caminhoRel == null) continue;
+                string noPerfil = Path.Combine(pastaPerfil, "libraries",
+                    caminhoRel.Replace('/', Path.DirectorySeparatorChar));
+                string destino = Path.Combine(raiz, "libraries",
+                    caminhoRel.Replace('/', Path.DirectorySeparatorChar));
+                string url = J.Txt(artefato, "url");
+                if (File.Exists(noPerfil))
+                {
+                    classpath.Add(noPerfil);
+                }
+                else if (!string.IsNullOrEmpty(url))
+                {
+                    BaixarConferindo(url, destino, J.Txt(artefato, "sha1"),
+                        "Baixando peça do " + nome + "...", 53);
+                    classpath.Add(destino);
+                }
+                else if (File.Exists(destino))
+                {
+                    classpath.Add(destino);
+                }
+                else
+                {
+                    throw new Exception("faltou uma peça do " + nome + " (" +
+                        Path.GetFileName(caminhoRel) + "). Abra a aba Carregadores e " +
+                        "instale o carregador de novo nesta instância.");
+                }
+            }
+            string modelo = J.Txt(perfil, "minecraftArguments");
+            if (modelo != null) modeloArgumentos = modelo;
+            Dictionary<string, object> args = J.Obj(J.Pegar(perfil, "arguments"));
+            if (modelo == null && J.Pegar(args, "game") != null)
+            {
+                List<string> partes = new List<string>();
+                foreach (object a in J.Lista(J.Pegar(args, "game")))
+                    if (a is string) partes.Add((string)a);
+                if (partes.Count > 0) modeloArgumentos = string.Join(" ", partes.ToArray());
+            }
+            foreach (object a in J.Lista(J.Pegar(args, "jvm")))
+            {
+                if (!(a is string)) continue;
+                string arg = (string)a;
+                if (arg == "-cp" || arg == "${classpath}") continue;
+                argumentosJvmExtra.Add(arg
+                    .Replace("${library_directory}", Path.Combine(pastaPerfil, "libraries"))
+                    .Replace("${classpath_separator}", ";")
+                    .Replace("${version_name}", Path.GetFileNameWithoutExtension(jsonPerfil))
+                    .Replace("${natives_directory}", Path.Combine(raiz, "versions", versao, "nativas")));
+            }
+            string classe = J.Txt(perfil, "mainClass");
+            if (classe == null)
+                throw new Exception("o perfil do " + nome + " veio incompleto. " +
+                    "Instale de novo pela aba Carregadores.");
+            return classe;
+        }
+
+        string BaixarInstaladorNeoForge(string versao)
+        {
+            // NeoForge: 1.20.4 -> 20.4.x, 1.21.1 -> 21.1.x, 26.1 -> 26.1.x
+            string[] p = versao.Split('.');
+            string prefixo;
+            if (p.Length >= 3 && p[0] == "1") prefixo = p[1] + "." + p[2] + ".";
+            else if (p.Length >= 2) prefixo = p[0] + "." + p[1] + ".";
+            else prefixo = versao + ".";
+            avisar("Procurando o NeoForge para a " + versao + " no site oficial dele...", 25);
+            string xml;
+            try
+            {
+                xml = Rede.BaixarTexto(
+                    "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml");
+            }
+            catch (Exception ex)
+            {
+                throw new Exception("não consegui falar com o site do NeoForge. " + ex.Message);
+            }
+            string escolhida = null;
+            foreach (System.Text.RegularExpressions.Match m in
+                System.Text.RegularExpressions.Regex.Matches(xml, "<version>([^<]+)</version>"))
+            {
+                string v = m.Groups[1].Value;
+                if (v.StartsWith(prefixo) && v.IndexOf('-') < 0) escolhida = v;
+            }
+            if (escolhida == null)
+                throw new Exception("o NeoForge não existe para o Minecraft " + versao + ". " +
+                    "Ele começa na 1.20.2. Para versões mais antigas, use Forge ou Fabric " +
+                    "na aba Carregadores.");
+            instancia.LoaderVersao = escolhida;
+            string destino = Path.Combine(raiz, "instaladores",
+                "neoforge-" + escolhida + "-installer.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(destino));
+            if (!File.Exists(destino))
+            {
+                avisar("Baixando o instalador oficial do NeoForge " + escolhida + "...", 28);
+                string url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/" +
+                    escolhida + "/neoforge-" + escolhida + "-installer.jar";
+                try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, destino + ".baixando"); }
+                catch (WebException ex) { throw new Exception(Rede.Traduzir(ex, url)); }
+                File.Move(destino + ".baixando", destino);
+            }
+            return destino;
+        }
+
+        string PrepararOptiFine(string versao, List<string> classpath)
+        {
+            string pastaMods = Path.Combine(PastaJogo, "mods");
+            string jarOpti = null;
+            if (Directory.Exists(pastaMods))
+                foreach (string jar in Directory.GetFiles(pastaMods, "*.jar"))
+                    if (Path.GetFileName(jar).ToLowerInvariant().IndexOf("optifine") >= 0)
+                        jarOpti = jar;
+            if (jarOpti == null)
+                throw new Exception("o OptiFine ainda não está nesta instância. " +
+                    "Abra a aba Carregadores: lá você baixa o OptiFine na página oficial dele " +
+                    "(regra deles, não pode redistribuir) e escolhe o arquivo aqui.");
+            if (VersaoMaiorQue(versao, "1.12.2"))
+                throw new Exception("nesta versão o OptiFine sozinho não carrega: ele precisa " +
+                    "do Forge junto. Na aba Carregadores, instale o Forge nesta instância e " +
+                    "deixe o OptiFine na pasta de mods. Na 1.12.2 ele funciona sozinho.");
+            // 1.12.2 e antigas: OptiFine carrega pelo LaunchWrapper oficial.
+            string launch = Path.Combine(raiz, "libraries", "net", "minecraft",
+                "launchwrapper", "1.12", "launchwrapper-1.12.jar");
+            BaixarConferindo(
+                "https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+                launch, null, "Preparando o OptiFine...", 52);
+            classpath.Add(launch);
+            classpath.Add(jarOpti);
+            modeloArgumentos = null; // usa o modelo da Mojang + tweak abaixo
+            argumentosJvmExtra.Add("-Doptifine=true");
+            return "net.minecraft.launchwrapper.Launch";
         }
 
         public static string CaminhoMaven(string coordenada)
         {
+            // grupo:artefato:versão[:classificador][@extensão]
+            string extensao = "jar";
+            int arroba = coordenada.IndexOf('@');
+            if (arroba > 0)
+            {
+                extensao = coordenada.Substring(arroba + 1);
+                coordenada = coordenada.Substring(0, arroba);
+            }
             string[] p = coordenada.Split(':');
-            if (p.Length < 3) return coordenada.Replace(':', '/') + ".jar";
-            return p[0].Replace('.', '/') + "/" + p[1] + "/" + p[2] + "/" + p[1] + "-" + p[2] + ".jar";
+            if (p.Length < 3) return coordenada.Replace(':', '/') + "." + extensao;
+            string arquivo = p[1] + "-" + p[2] + (p.Length > 3 ? "-" + p[3] : "") + "." + extensao;
+            return p[0].Replace('.', '/') + "/" + p[1] + "/" + p[2] + "/" + arquivo;
         }
 
         long MemoriaTotalMB()
@@ -801,15 +1196,22 @@ namespace ZimPlay
             string pastaJogo, string pastaNativas, List<string> classpath, string idIndice)
         {
             long totalMb = MemoriaTotalMB();
-            long xmx = totalMb <= 3072 ? 1024 : (totalMb <= 6144 ? 1536 : 2560);
+            long xmx = MemoriaMB > 0 ? MemoriaMB :
+                (totalMb <= 3072 ? 1024 : (totalMb <= 6144 ? 1536 : 2560));
             StringBuilder sb = new StringBuilder();
             sb.Append("-Xmx").Append(xmx).Append("M -Xms256M ");
             sb.Append("-XX:+UseG1GC -XX:MaxGCPauseMillis=50 ");
             sb.Append("-Djava.library.path=\"").Append(pastaNativas).Append("\" ");
+            foreach (string extra in argumentosJvmExtra)
+            {
+                if (extra.IndexOf(' ') >= 0 && !extra.StartsWith("\""))
+                    sb.Append("\"").Append(extra).Append("\" ");
+                else sb.Append(extra).Append(' ');
+            }
             sb.Append("-cp \"").Append(string.Join(";", classpath.ToArray())).Append("\" ");
             sb.Append(classePrincipal).Append(' ');
 
-            string modelo = J.Txt(dados, "minecraftArguments");
+            string modelo = modeloArgumentos ?? J.Txt(dados, "minecraftArguments");
             if (modelo == null)
             {
                 List<string> partes = new List<string>();
@@ -818,6 +1220,22 @@ namespace ZimPlay
                     if (a is string) partes.Add((string)a);
                 modelo = string.Join(" ", partes.ToArray());
             }
+            if (modelo == null || modelo.IndexOf("${auth_player_name}") < 0)
+            {
+                string basico = J.Txt(dados, "minecraftArguments");
+                if (basico == null)
+                {
+                    List<string> partesBasicas = new List<string>();
+                    Dictionary<string, object> argsBasicos = J.Obj(J.Pegar(dados, "arguments"));
+                    foreach (object a in J.Lista(J.Pegar(argsBasicos, "game")))
+                        if (a is string) partesBasicas.Add((string)a);
+                    basico = string.Join(" ", partesBasicas.ToArray());
+                }
+                modelo = (basico + " " + (modelo ?? "")).Trim();
+            }
+            if (instancia.Loader == "optifine" &&
+                modelo.IndexOf("tweakClass") < 0)
+                modelo += " --tweakClass optifine.OptiFineTweaker";
             bool microsoft = conta.Tipo == "microsoft" && !string.IsNullOrEmpty(conta.AccessToken);
             string uuid = microsoft ? conta.Uuid : Guid.NewGuid().ToString("N");
             modelo = modelo
@@ -831,7 +1249,17 @@ namespace ZimPlay
                 .Replace("${user_type}", microsoft ? "msa" : "legacy")
                 .Replace("${version_type}", "release")
                 .Replace("${user_properties}", "{}")
-                .Replace("${auth_session}", microsoft ? conta.AccessToken : "0");
+                .Replace("${auth_session}", microsoft ? conta.AccessToken : "0")
+                .Replace("${clientid}", "zimplay")
+                .Replace("${auth_xuid}", "0")
+                .Replace("${launcher_name}", "ZIM Play")
+                .Replace("${launcher_version}", Program.VersaoLauncher)
+                .Replace("${natives_directory}", "\"" + pastaNativas + "\"")
+                .Replace("${library_directory}", "\"" + Path.Combine(raiz, "libraries") + "\"")
+                .Replace("${classpath_separator}", ";")
+                .Replace("${game_assets}", "\"" + Path.Combine(raiz, "assets") + "\"")
+                .Replace("${resolution_width}", "854")
+                .Replace("${resolution_height}", "480");
             sb.Append(modelo);
             if (!string.IsNullOrEmpty(instancia.Servidor))
             {
@@ -860,10 +1288,12 @@ namespace ZimPlay
                 return Titulo + "  -  " + (Descricao.Length > 90 ? Descricao.Substring(0, 90) + "..." : Descricao);
             }
         }
-        public static List<Resultado> Buscar(string texto, string tipo, string versaoMc)
+        public static List<Resultado> Buscar(string texto, string tipo, string versaoMc, string loader)
         {
+            string categoria = loader == "fabric" || loader == "quilt" || loader == "forge" ||
+                loader == "neoforge" ? loader : null;
             string facets = "[[\"project_type:" + tipo + "\"],[\"versions:" + versaoMc + "\"]" +
-                (tipo == "mod" ? ",[\"categories:fabric\"]" : "") + "]";
+                (tipo == "mod" && categoria != null ? ",[\"categories:" + categoria + "\"]" : "") + "]";
             string url = "https://api.modrinth.com/v2/search?limit=25&query=" +
                 Uri.EscapeDataString(texto) + "&facets=" + Uri.EscapeDataString(facets);
             Dictionary<string, object> resp = J.Ler(Rede.BaixarTexto(url));
@@ -886,20 +1316,26 @@ namespace ZimPlay
         public static string Instalar(string slug, string tipo, string versaoMc,
             string pastaDestino, Action<string, int> avisar)
         {
+            return Instalar(slug, tipo, versaoMc, pastaDestino, avisar, "fabric");
+        }
+        public static string Instalar(string slug, string tipo, string versaoMc,
+            string pastaDestino, Action<string, int> avisar, string loader)
+        {
             HashSet<string> feitos = new HashSet<string>();
-            return InstalarInterno(slug, tipo, versaoMc, pastaDestino, avisar, feitos);
+            return InstalarInterno(slug, tipo, versaoMc, pastaDestino, avisar, feitos, loader);
         }
         static string InstalarInterno(string slug, string tipo, string versaoMc,
-            string pastaDestino, Action<string, int> avisar, HashSet<string> feitos)
+            string pastaDestino, Action<string, int> avisar, HashSet<string> feitos, string loader)
         {
             if (!feitos.Add(slug)) return "";
             string url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(slug) +
                 "/version?game_versions=" + Uri.EscapeDataString("[\"" + versaoMc + "\"]") +
-                (tipo == "mod" ? "&loaders=" + Uri.EscapeDataString("[\"fabric\"]") : "");
+                (tipo == "mod" && loader != null && loader != "vanilla" && loader != "optifine"
+                    ? "&loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") : "");
             ArrayList versoes = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(url)));
             if (versoes.Count == 0)
-                throw new Exception("nao achei " + slug + " para o Minecraft " + versaoMc +
-                    (tipo == "mod" ? " com Fabric" : "") + ".");
+                throw new Exception("não achei " + slug + " para o Minecraft " + versaoMc +
+                    (tipo == "mod" ? " com " + loader : "") + ".");
             Dictionary<string, object> escolhida = null;
             foreach (object item in versoes)
             {
@@ -915,7 +1351,7 @@ namespace ZimPlay
                 string depId = J.Txt(dep, "project_id");
                 if (depId != null)
                 {
-                    try { InstalarInterno(depId, tipo, versaoMc, pastaDestino, avisar, feitos); }
+                    try { InstalarInterno(depId, tipo, versaoMc, pastaDestino, avisar, feitos, loader); }
                     catch { /* dependencia opcional na pratica: segue sem travar */ }
                 }
             }
@@ -928,7 +1364,7 @@ namespace ZimPlay
                 { arquivo = f; break; }
                 if (arquivo == null) arquivo = f;
             }
-            if (arquivo == null) throw new Exception(slug + " nao tem arquivo para baixar.");
+            if (arquivo == null) throw new Exception(slug + " não tem arquivo para baixar.");
             string nomeArquivo = J.Txt(arquivo, "filename");
             string endereco = J.Txt(arquivo, "url");
             long tamanho = 0;
@@ -956,7 +1392,7 @@ namespace ZimPlay
         public static string Peso(long bytes)
         {
             if (bytes < 2 * 1024 * 1024) return "leve";
-            if (bytes < 15 * 1024 * 1024) return "medio";
+            if (bytes < 15 * 1024 * 1024) return "médio";
             return "pesado, pode cair o FPS";
         }
     }
@@ -975,7 +1411,7 @@ namespace ZimPlay
 
     static class Atualizador
     {
-        const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versao.json";
+        const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versão.json";
         const string UrlNovidades = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md";
 
         // Compara 5.0.0 com 4.0.9 do jeito certo (numero por numero).
@@ -1015,12 +1451,12 @@ namespace ZimPlay
                 UrlVersao + "?t=" + DateTime.UtcNow.Ticks, 8000);
             Dictionary<string, object> dados = J.Ler(texto);
             InfoAtualizacao info = new InfoAtualizacao();
-            info.Versao = J.Txt(dados, "versao");
+            info.Versao = J.Txt(dados, "versão");
             info.UrlArquivo = J.Txt(dados, "arquivo_url");
             info.UrlB64 = J.Txt(dados, "arquivo_b64_url");
             info.Sha256 = J.Txt(dados, "sha256");
             if (string.IsNullOrEmpty(info.Versao) || string.IsNullOrEmpty(info.UrlArquivo))
-                throw new Exception("O registro de versao do GitHub veio incompleto.");
+                throw new Exception("O registro de versão do GitHub veio incompleto.");
             if (CompararVersoes(info.Versao, Program.VersaoLauncher) <= 0)
                 return null;
             ValidarUrlOficial(info.UrlArquivo);
@@ -1043,7 +1479,7 @@ namespace ZimPlay
                   uri.AbsolutePath.StartsWith("/joprozim/ZIM-Play/",
                       StringComparison.OrdinalIgnoreCase)));
             if (!ok)
-                throw new Exception("O endereco da atualizacao nao e o oficial do ZIM Play. Nao baixei nada.");
+                throw new Exception("O endereço da atualização não é o oficial do ZIM Play. Não baixei nada.");
         }
 
         // Pega so a secao da versao nova no NOVIDADES.md, para explicar bem.
@@ -1070,8 +1506,8 @@ namespace ZimPlay
                 if (resultado.Length > 0) return resultado;
             }
             catch { }
-            return "Esta versao ainda nao tem a explicacao escrita no NOVIDADES.md.\n" +
-                   "Por seguranca, so atualize se voce confia e quer mesmo.";
+            return "Está versão ainda não tem a explicação escrita no NOVIDADES.md.\n" +
+                   "Por segurança, só atualize se você confia e quer mesmo.";
         }
 
         // Baixa para arquivo temporario ao lado do programa, confere e troca.
@@ -1092,7 +1528,7 @@ namespace ZimPlay
                 {
                     wc.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e)
                     {
-                        avisar("Baixando a atualizacao " + info.Versao + "... " +
+                        avisar("Baixando a atualização " + info.Versao + "... " +
                                e.ProgressPercentage + "%", e.ProgressPercentage);
                     };
                     if (!string.IsNullOrEmpty(info.UrlB64))
@@ -1125,7 +1561,7 @@ namespace ZimPlay
                     try { File.Move(reserva, caminhoAtual); } catch { }
                     throw;
                 }
-                avisar("Atualizacao pronta. Abrindo a versao " + info.Versao + "...", 100);
+                avisar("Atualização pronta. Abrindo a versão " + info.Versao + "...", 100);
                 Process.Start(caminhoAtual);
             }
             catch
@@ -1139,21 +1575,21 @@ namespace ZimPlay
         {
             FileInfo arquivo = new FileInfo(caminho);
             if (!arquivo.Exists || arquivo.Length < 10000)
-                throw new Exception("O arquivo baixado veio pequeno demais. Nao troquei nada.");
+                throw new Exception("O arquivo baixado veio pequeno demais. Não troquei nada.");
             using (FileStream fs = File.OpenRead(caminho))
             {
                 if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z')
-                    throw new Exception("O arquivo baixado nao e um programa do Windows. Nao troquei nada.");
+                    throw new Exception("O arquivo baixado não é um programa do Windows. Não troquei nada.");
             }
             if (!string.IsNullOrEmpty(info.Sha256) &&
                 !string.Equals(Rede.Sha256(caminho), info.Sha256.Trim(),
                     StringComparison.OrdinalIgnoreCase))
-                throw new Exception("A conferencia do arquivo nao bateu. Nao troquei nada.");
+                throw new Exception("A conferência do arquivo não bateu. Não troquei nada.");
             string versaoArquivo = FileVersionInfo.GetVersionInfo(caminho).FileVersion;
             if (string.IsNullOrEmpty(versaoArquivo) ||
                 CompararVersoes(versaoArquivo, info.Versao) != 0)
-                throw new Exception("O programa baixado diz ser a versao " +
-                    (versaoArquivo ?? "?") + ", nao a " + info.Versao + ". Nao troquei nada.");
+                throw new Exception("O programa baixado diz ser a versão " +
+                    (versaoArquivo ?? "?") + ", não a " + info.Versao + ". Não troquei nada.");
         }
     }
 
@@ -1374,6 +1810,17 @@ namespace ZimPlay
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             raiz = Path.Combine(baseDir, "ZIMPlay-dados");
+            // Pasta de dados escolhida nas Configurações (vale ao reabrir)
+            try
+            {
+                string ponteiro = Path.Combine(baseDir, "zimplay-pasta.txt");
+                if (File.Exists(ponteiro))
+                {
+                    string escolhida = File.ReadAllText(ponteiro).Trim();
+                    if (escolhida.Length > 0) raiz = escolhida;
+                }
+            }
+            catch { }
             try { Directory.CreateDirectory(raiz); }
             catch
             {
@@ -1385,173 +1832,225 @@ namespace ZimPlay
             config = CarregarConfig();
 
             Text = "ZIM Play " + Program.VersaoLauncher;
-            Width = 1120; Height = 748;
+            ClientSize = new Size(1120, 720);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Tema.Fundo;
             ForeColor = Color.White;
             Font = new Font("Segoe UI", 11F);
-            MinimumSize = new Size(1020, 700);
+            MinimumSize = new Size(1000, 660);
+            AutoScaleMode = AutoScaleMode.Font;
 
-            fundo = new PainelFundo { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
-            Controls.Add(fundo);
-
-            // ---------- barra lateral ----------
+            // ---------- barra lateral (fixa, encostada na esquerda) ----------
             Panel barraLateral = new Panel {
-                Left = 0, Top = 0, Width = 216, Height = 748, BackColor = Tema.Barra
+                Dock = DockStyle.Left, Width = 212, BackColor = Tema.Barra
             };
-            fundo.Controls.Add(barraLateral);
+            Controls.Add(barraLateral);
             barraLateral.Paint += delegate(object s, PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (Pen linha = new Pen(Tema.Borda, 1f))
-                    g.DrawLine(linha, 215, 0, 215, barraLateral.Height);
-                // selo da marca: quadrado verde arredondado com Z
-                Rectangle selo = new Rectangle(24, 24, 52, 52);
+                    g.DrawLine(linha, barraLateral.Width - 1, 0,
+                        barraLateral.Width - 1, barraLateral.Height);
+                Rectangle selo = new Rectangle(22, 22, 50, 50);
                 using (GraphicsPath caminho = Desenho.Arredondado(selo, 14))
                 using (LinearGradientBrush verde = new LinearGradientBrush(selo,
                     Tema.Verde, Tema.VerdeEscuro, 90f))
                     g.FillPath(verde, caminho);
-                TextRenderer.DrawText(g, "Z", new Font("Segoe UI", 30F, FontStyle.Bold),
+                TextRenderer.DrawText(g, "Z", new Font("Segoe UI", 28F, FontStyle.Bold),
                     selo, Color.FromArgb(5, 38, 28),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             };
-            Rotulo(barraLateral, "ZIM Play", 88, 26, 19, true, Color.White);
-            Rotulo(barraLateral, "leve e bonito", 90, 58, 10, false, Tema.TextoFraco);
+            Rotulo(barraLateral, "ZIM Play", 84, 24, 19, true, Color.White);
+            Rotulo(barraLateral, "leve e bonito", 86, 56, 10, false, Tema.TextoFraco);
 
-            BotaoZim navJogar = Nav(barraLateral, "Jogar", 118, true, delegate { });
-            Nav(barraLateral, "Mods e reparo", 176, false, delegate { ModsEReparo(); });
-            Nav(barraLateral, "Loja de mods", 234, false, delegate { LojaMods(); });
-            Nav(barraLateral, "Visual e ajustes", 292, false, delegate { Visual(); });
-            navJogar.Enabled = true;
+            Nav(barraLateral, "Jogar", 104, true, delegate { });
+            Nav(barraLateral, "Carregadores", 160, false, delegate { Carregadores(); });
+            Nav(barraLateral, "Loja de mods", 216, false, delegate { LojaMods(); });
+            Nav(barraLateral, "Mods e reparo", 272, false, delegate { ModsEReparo(); });
+            Nav(barraLateral, "Configurações", 328, false, delegate { Configuracoes(); });
 
-            Rotulo(barraLateral, "Feito para PC fraco", 24, 372, 10, true, Tema.Verde);
-            Rotulo(barraLateral, "Sem anuncio, sem rastreio.\nFecha quando o jogo abre\npara liberar memoria.",
-                24, 396, 10, false, Tema.TextoFraco);
-            botaoAtualizar = Botao(barraLateral, "Conferir atualizacao", 24, 612, 168, 42,
+            Label feitoPara = Rotulo(barraLateral, "Feito para PC fraco", 22, 404, 10, true, Tema.Verde);
+            Label semAnuncio = Rotulo(barraLateral,
+                "Sem anúncio, sem rastreio.\nFecha quando o jogo abre\npara liberar memória.",
+                22, 428, 10, false, Tema.TextoFraco);
+            feitoPara.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            semAnuncio.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            feitoPara.Top = 720 - 190; semAnuncio.Top = 720 - 166;
+
+            botaoAtualizar = Botao(barraLateral, "Conferir atualização", 22, 720 - 96, 168, 42,
                 delegate { Atualizar(); });
-            ram = Rotulo(barraLateral, "", 24, 666, 9, false, Tema.TextoFraco);
+            botaoAtualizar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            ram = Rotulo(barraLateral, "", 22, 720 - 44, 9, false, Tema.TextoFraco);
+            ram.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
 
-            // ---------- cabecalho ----------
-            Rotulo(fundo, "Pronto pra jogar, amigo?", 248, 26, 27, true, Color.White);
-            Rotulo(fundo, "Escolha a conta e a versao. O resto o ZIM Play arruma sozinho.",
-                250, 72, 12, false, Tema.TextoFraco);
+            // ---------- conteúdo (preenche o resto, fundo desenhado uma vez) ----------
+            fundo = new PainelFundo { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
+            Controls.Add(fundo);
+            fundo.BringToFront();
 
-            // ---------- cartao do personagem ----------
+            Rotulo(fundo, "Pronto pra jogar, amigo?", 28, 20, 26, true, Color.White);
+            Rotulo(fundo, "Escolha a conta, a instância e a versão. O resto o ZIM Play arruma sozinho.",
+                30, 64, 11.5f, false, Tema.TextoFraco);
+
+            int larguraConteudo = 1120 - 212; // 908 no tamanho de desenho
+            int margem = 28;
+            int larguraPersonagem = 224;
+            int xPersonagem = larguraConteudo - margem - larguraPersonagem;
+            int larguraCartao = xPersonagem - margem - 18;
+
+            // ---------- cartão do personagem ----------
             PainelCartao cartaoPersonagem = new PainelCartao {
-                Left = 852, Top = 116, Width = 236, Height = 356
+                Left = xPersonagem, Top = 104, Width = larguraPersonagem, Height = 352,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
             fundo.Controls.Add(cartaoPersonagem);
             Rotulo(cartaoPersonagem, "SEU PERSONAGEM", 20, 16, 10, true, Tema.Verde);
             fotoSkin = new PictureBox {
-                Left = 43, Top = 48, Width = 150, Height = 190,
+                Left = 37, Top = 46, Width = 150, Height = 190,
                 SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(12, 26, 46)
             };
             fotoSkin.Paint += DesenharPersonagemPadrao;
             cartaoPersonagem.Controls.Add(fotoSkin);
-            Rotulo(cartaoPersonagem, "Entre com Microsoft para\nver sua skin aqui.", 34, 248, 10, false, Tema.TextoFraco);
-            Botao(cartaoPersonagem, "Trocar skin", 20, 298, 196, 42, delegate { TrocarSkin(); });
+            Label skinTexto = Rotulo(cartaoPersonagem,
+                "Entre com Microsoft para\nver sua skin aqui.", 34, 246, 10, false, Tema.TextoFraco);
+            BotaoZim trocarSkin = Botao(cartaoPersonagem, "Trocar skin", 20, 292, 184, 42,
+                delegate { TrocarSkin(); });
+            trocarSkin.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            skinTexto.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
 
-            // ---------- cartao da conta ----------
-            PainelCartao cartaoConta = Cartao(248, 116, 584, 132);
+            // ---------- cartão da conta ----------
+            PainelCartao cartaoConta = Cartao(margem, 104, larguraCartao, 128);
             Rotulo(cartaoConta, "CONTA", 20, 14, 10, true, Tema.Verde);
-            comboConta = Caixa(cartaoConta, 20, 42, 300);
+            comboConta = Caixa(cartaoConta, 20, 42, 272);
+            comboConta.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             comboConta.SelectedIndexChanged += delegate { TrocarConta(); };
-            Botao(cartaoConta, "Entrar com Microsoft", 332, 38, 150, 40,
-                delegate { EntrarMicrosoft(); }).Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            Botao(cartaoConta, "Contas", 490, 38, 76, 40, delegate { GerenciarContas(); });
-            Rotulo(cartaoConta, "Nome no teste offline:", 20, 88, 10, false, Tema.TextoFraco);
-            nomeOffline = Campo(cartaoConta, 178, 84, 220);
-            Rotulo(cartaoConta, "sem conta Microsoft", 408, 88, 10, false, Tema.TextoFraco);
+            BotaoZim entrarMs = Botao(cartaoConta, "Entrar com Microsoft",
+                larguraCartao - 272, 38, 176, 42, delegate { EntrarMicrosoft(); });
+            entrarMs.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            entrarMs.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            BotaoZim contas = Botao(cartaoConta, "Contas",
+                larguraCartao - 88, 38, 68, 42, delegate { GerenciarContas(); });
+            contas.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            contas.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            Rotulo(cartaoConta, "Nome no teste offline:", 20, 92, 10, false, Tema.TextoFraco);
+            nomeOffline = Campo(cartaoConta, 186, 88, 210);
+            nomeOffline.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            Label semConta = Rotulo(cartaoConta, "sem conta Microsoft",
+                larguraCartao - 190, 92, 10, false, Tema.TextoFraco);
+            semConta.Anchor = AnchorStyles.Right | AnchorStyles.Top;
 
-            // ---------- cartao da instancia ----------
-            PainelCartao cartaoInstancia = Cartao(248, 262, 584, 96);
-            Rotulo(cartaoInstancia, "INSTANCIA  -  cada uma com seus mundos e mods",
+            // ---------- cartão da instância ----------
+            PainelCartao cartaoInstancia = Cartao(margem, 246, larguraCartao, 92);
+            Rotulo(cartaoInstancia, "INSTÂNCIA — cada uma com seus mundos e mods",
                 20, 14, 10, true, Tema.Verde);
             comboInstancia = Caixa(cartaoInstancia, 20, 42, 300);
+            comboInstancia.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             comboInstancia.SelectedIndexChanged += delegate { TrocarInstancia(); };
-            Botao(cartaoInstancia, "Nova", 332, 38, 70, 40, delegate { NovaInstancia(); });
-            Botao(cartaoInstancia, "Importar", 410, 38, 84, 40, delegate { Importar(); });
-            Botao(cartaoInstancia, "Backup", 502, 38, 64, 40, delegate { BackupMundo(); });
+            BotaoZim nova = Botao(cartaoInstancia, "Nova",
+                larguraCartao - 276, 38, 72, 42, delegate { NovaInstancia(); });
+            nova.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            BotaoZim importar = Botao(cartaoInstancia, "Importar",
+                larguraCartao - 196, 38, 96, 42, delegate { Importar(); });
+            importar.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+            BotaoZim backup = Botao(cartaoInstancia, "Backup",
+                larguraCartao - 92, 38, 72, 42, delegate { BackupMundo(); });
+            backup.Anchor = AnchorStyles.Right | AnchorStyles.Top;
 
-            // ---------- cartao da versao ----------
-            PainelCartao cartaoVersao = Cartao(248, 372, 584, 100);
-            Rotulo(cartaoVersao, "VERSAO DO MINECRAFT  -  as leves vem primeiro",
+            // ---------- cartão da versão ----------
+            PainelCartao cartaoVersao = Cartao(margem, 352, larguraCartao, 96);
+            Rotulo(cartaoVersao, "VERSÃO DO MINECRAFT — as leves primeiro, todas na lista",
                 20, 14, 10, true, Tema.Verde);
-            comboVersao = Caixa(cartaoVersao, 20, 42, 330);
+            comboVersao = Caixa(cartaoVersao, 20, 42, 360);
+            comboVersao.DropDownStyle = ComboBoxStyle.DropDown;
+            comboVersao.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            comboVersao.AutoCompleteSource = AutoCompleteSource.ListItems;
+            comboVersao.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             comboVersao.Items.AddRange(new object[] {
-                "1.16.5  - leve, otima pro Windows 7",
-                "1.12.2  - leve, classica dos mods",
-                "1.8.9   - a mais leve de todas"
+                "1.16.5 — leve, ótima pro Windows 7",
+                "1.12.2 — leve, clássica dos mods",
+                "1.8.9 — a mais leve de todas"
             });
             comboVersao.SelectedIndexChanged += delegate { TrocarVersao(); };
             snapshots = new CheckBox {
-                Text = "Versoes de teste",
-                Left = 368, Top = 48, Width = 170, ForeColor = Color.White,
-                BackColor = Color.Transparent, Checked = config.MostrarSnapshots,
-                Font = new Font("Segoe UI", 10F)
+                Text = "Versões de teste (snapshots)",
+                Left = larguraCartao - 246, Top = 48, Width = 226, Height = 28,
+                ForeColor = Color.White, BackColor = Color.Transparent,
+                Checked = config.MostrarSnapshots, Font = new Font("Segoe UI", 10F),
+                Anchor = AnchorStyles.Right | AnchorStyles.Top
             };
             snapshots.CheckedChanged += delegate {
                 config.MostrarSnapshots = snapshots.Checked; SalvarConfig();
-                if (snapshots.Checked) CarregarVersoesDaMojang();
+                CarregarVersoesDaMojang();
             };
             cartaoVersao.Controls.Add(snapshots);
 
             // ---------- servidor e tempo ----------
-            Rotulo(fundo, "Servidor favorito (opcional):", 248, 488, 10, false, Tema.TextoFraco);
-            servidor = Campo(fundo, 248, 512, 360);
+            Rotulo(fundo, "Servidor favorito (opcional):", margem, 462, 10, false, Tema.TextoFraco);
+            servidor = Campo(fundo, margem, 486, 340);
+            servidor.Anchor = AnchorStyles.Left | AnchorStyles.Top;
             servidor.TextChanged += delegate {
                 InstanciaAtual().Servidor = servidor.Text.Trim(); SalvarConfig();
             };
-            tempoJogado = Rotulo(fundo, "", 628, 518, 10, false, Tema.TextoFraco);
+            tempoJogado = Rotulo(fundo, "", margem + 360, 492, 10, false, Tema.TextoFraco);
 
-            // ---------- faixa de atualizacao ----------
+            // ---------- faixa de atualização ----------
             faixaAtualizacao = new Panel {
-                Left = 248, Top = 548, Width = 840, Height = 46,
-                BackColor = Color.FromArgb(8, 74, 54), Visible = false
+                Left = margem, Top = 526, Width = larguraConteudo - margem * 2, Height = 48,
+                BackColor = Color.FromArgb(8, 74, 54), Visible = false,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
             };
             textoAtualizacao = new Label {
-                Left = 16, Top = 11, Width = 520, AutoSize = false, Height = 26,
+                Left = 16, Top = 12, Width = 500, Height = 26, AutoSize = false,
                 Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-                ForeColor = Color.White, BackColor = Color.Transparent
+                ForeColor = Color.White, BackColor = Color.Transparent,
+                Anchor = AnchorStyles.Left | AnchorStyles.Top
             };
             faixaAtualizacao.Controls.Add(textoAtualizacao);
             BotaoZim atualizarAgora = new BotaoZim {
-                Text = "Atualizar", Left = 548, Top = 5, Width = 150, Height = 38,
-                Principal = true, Font = new Font("Segoe UI", 12F, FontStyle.Bold)
+                Text = "Atualizar", Left = faixaAtualizacao.Width - 304, Top = 5,
+                Width = 150, Height = 38, Principal = true,
+                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                Anchor = AnchorStyles.Right | AnchorStyles.Top
             };
             atualizarAgora.Click += delegate { MostrarExplicacaoAtualizacao(); };
             faixaAtualizacao.Controls.Add(atualizarAgora);
             BotaoZim deixarDepois = new BotaoZim {
-                Text = "Depois", Left = 706, Top = 5, Width = 118, Height = 38
+                Text = "Depois", Left = faixaAtualizacao.Width - 142, Top = 5,
+                Width = 126, Height = 38, Anchor = AnchorStyles.Right | AnchorStyles.Top
             };
             deixarDepois.Click += delegate {
                 faixaAtualizacao.Visible = false;
-                Avisar("Tudo bem. A atualizacao fica esperando no botao de conferir atualizacao.", -1);
+                Avisar("Tudo bem. A atualização fica esperando no botão Conferir atualização.", -1);
             };
             faixaAtualizacao.Controls.Add(deixarDepois);
             fundo.Controls.Add(faixaAtualizacao);
 
             // ---------- jogar ----------
             BotaoZim deixarLeve = new BotaoZim {
-                Text = "Deixar leve (FPS)", Left = 248, Top = 606, Width = 210, Height = 76,
-                Font = new Font("Segoe UI", 14F, FontStyle.Bold)
+                Text = "Deixar leve (FPS)", Left = margem, Top = 720 - 132,
+                Width = 216, Height = 72,
+                Font = new Font("Segoe UI", 14F, FontStyle.Bold),
+                Anchor = AnchorStyles.Left | AnchorStyles.Bottom
             };
             deixarLeve.Click += delegate { DeixarLeve(); };
             fundo.Controls.Add(deixarLeve);
 
             jogar = new BotaoZim {
-                Text = "JOGAR", Left = 474, Top = 606, Width = 614, Height = 76,
-                Principal = true, Font = new Font("Segoe UI", 32F, FontStyle.Bold)
+                Text = "JOGAR", Left = margem + 232, Top = 720 - 132,
+                Width = larguraConteudo - margem * 2 - 232, Height = 72,
+                Principal = true, Font = new Font("Segoe UI", 30F, FontStyle.Bold),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
             };
             jogar.Click += delegate { Comecar(false); };
             fundo.Controls.Add(jogar);
 
             fecharAoAbrir = new CheckBox {
-                Text = "Fechar o ZIM Play quando o jogo abrir (libera memoria)",
-                Left = 248, Top = 690, Width = 460, Checked = config.FecharAoAbrir,
-                ForeColor = Color.White, BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", 10F)
+                Text = "Fechar o ZIM Play quando o jogo abrir (libera memória)",
+                Left = margem, Top = 720 - 50, Width = 440, Height = 26,
+                Checked = config.FecharAoAbrir, ForeColor = Color.White,
+                BackColor = Color.Transparent, Font = new Font("Segoe UI", 10F),
+                Anchor = AnchorStyles.Left | AnchorStyles.Bottom
             };
             fecharAoAbrir.CheckedChanged += delegate {
                 config.FecharAoAbrir = fecharAoAbrir.Checked; SalvarConfig();
@@ -1559,12 +2058,18 @@ namespace ZimPlay
             fundo.Controls.Add(fecharAoAbrir);
 
             barra = new ProgressBar {
-                Left = 720, Top = 692, Width = 368, Height = 14, Minimum = 0, Maximum = 100,
-                Style = ProgressBarStyle.Continuous
+                Left = larguraConteudo - margem - 330, Top = 720 - 46,
+                Width = 330, Height = 14, Minimum = 0, Maximum = 100,
+                Style = ProgressBarStyle.Continuous,
+                Anchor = AnchorStyles.Right | AnchorStyles.Bottom
             };
             fundo.Controls.Add(barra);
-            status = Rotulo(fundo, "Pronto. Escolha a conta, a instancia e aperte JOGAR.",
-                248, 714, 10, false, Tema.TextoFraco);
+            status = Rotulo(fundo, "Pronto. Escolha a conta, a instância e aperte JOGAR.",
+                margem, 720 - 26, 10, false, Tema.TextoFraco);
+            status.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            status.AutoSize = false;
+            status.Width = larguraConteudo - margem * 2;
+            status.Height = 20;
 
             RecarregarCombos();
             AplicarPapelDeFundo();
@@ -1572,8 +2077,9 @@ namespace ZimPlay
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 2000 };
             t.Tick += delegate { AtualizarRam(); };
             t.Start();
-            if (config.MostrarSnapshots) CarregarVersoesDaMojang();
-            Shown += delegate { ConferirAtualizacao(false); };
+            CarregarVersoesDaMojang();
+            if (config.ConferirAtualizacaoAoAbrir)
+                Shown += delegate { ConferirAtualizacao(false); };
         }
 
         // Personagem padrao desenhado em blocos, enquanto nao ha skin da conta.
@@ -1619,14 +2125,17 @@ namespace ZimPlay
         // ----- pecinhas da tela -----
         PainelCartao Cartao(int x, int y, int w, int h)
         {
-            PainelCartao c = new PainelCartao { Left = x, Top = y, Width = w, Height = h };
+            PainelCartao c = new PainelCartao {
+                Left = x, Top = y, Width = w, Height = h,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
+            };
             fundo.Controls.Add(c);
             return c;
         }
         BotaoZim Nav(Control pai, string texto, int y, bool ativo, EventHandler clique)
         {
             BotaoZim b = new BotaoZim {
-                Text = texto, Left = 20, Top = y, Width = 176, Height = 48,
+                Text = texto, Left = 18, Top = y, Width = 176, Height = 48,
                 Ativo = ativo, Font = new Font("Segoe UI", 12F, FontStyle.Bold)
             };
             b.Click += clique;
@@ -1691,8 +2200,12 @@ namespace ZimPlay
         }
         void Erro(string titulo, Exception ex)
         {
-            MessageBox.Show(titulo + "\n\nMotivo: " + ex.Message +
-                "\n\nSeus mundos nao foram apagados.",
+            MessageBox.Show(titulo + "
+
+Motivo: " + Rede.TraduzirGeral(ex) +
+                "
+
+Seus mundos não foram apagados.",
                 "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -1747,6 +2260,7 @@ namespace ZimPlay
         {
             for (int i = 0; i < comboVersao.Items.Count; i++)
                 if (comboVersao.Items[i].ToString().StartsWith(versao + " ") ||
+                    comboVersao.Items[i].ToString().StartsWith(versao + " —") ||
                     comboVersao.Items[i].ToString() == versao)
                 { comboVersao.SelectedIndex = i; return; }
             comboVersao.Items.Insert(0, versao);
@@ -1762,7 +2276,7 @@ namespace ZimPlay
         void AtualizarTempoJogado()
         {
             long seg = InstanciaAtual().SegundosJogados;
-            tempoJogado.Text = seg < 60 ? "Tempo jogado aqui: comecando agora" :
+            tempoJogado.Text = seg < 60 ? "Tempo jogado aqui: começando agora" :
                 "Tempo jogado aqui: " + (seg / 3600) + "h " + ((seg % 3600) / 60) + "min";
         }
         void TrocarConta()
@@ -1810,26 +2324,37 @@ namespace ZimPlay
                     {
                         Dictionary<string, object> v = J.Obj(item);
                         string tipo = J.Txt(v, "type");
-                        if (tipo == "release" || (config.MostrarSnapshots && tipo == "snapshot"))
-                            versoes.Add(J.Txt(v, "id"));
-                        if (versoes.Count >= 80) break;
+                        string id = J.Txt(v, "id");
+                        if (id == null) continue;
+                        if (tipo == "release")
+                            versoes.Add(id + " — lançamento");
+                        else if (config.MostrarSnapshots && tipo == "snapshot")
+                            versoes.Add(id + " — teste (snapshot)");
+                        else if (config.MostrarSnapshots && (tipo == "old_beta" || tipo == "old_alpha"))
+                            versoes.Add(id + " — antiga (" + (tipo == "old_beta" ? "beta" : "alfa") + ")");
                     }
                     BeginInvoke((MethodInvoker)delegate {
                         string escolhida = InstanciaAtual().Versao;
+                        comboVersao.BeginUpdate();
                         comboVersao.Items.Clear();
-                        comboVersao.Items.Add("1.16.5  - leve, otima pro Windows 7");
-                        comboVersao.Items.Add("1.12.2  - leve, classica dos mods");
-                        comboVersao.Items.Add("1.8.9   - a mais leve de todas");
+                        comboVersao.Items.Add("1.16.5 — leve, ótima pro Windows 7");
+                        comboVersao.Items.Add("1.12.2 — leve, clássica dos mods");
+                        comboVersao.Items.Add("1.8.9 — a mais leve de todas");
                         foreach (string v in versoes)
-                            if (v != "1.16.5" && v != "1.12.2" && v != "1.8.9")
+                        {
+                            string id = v.Split(' ')[0];
+                            if (id != "1.16.5" && id != "1.12.2" && id != "1.8.9")
                                 comboVersao.Items.Add(v);
+                        }
+                        comboVersao.EndUpdate();
                         SelecionarVersaoNaCaixa(escolhida);
-                        Avisar("Lista de versoes atualizada direto da Mojang. No Windows 7, va ate a 1.16.5.", -1);
+                        Avisar("Lista completa carregada da Mojang: " + versoes.Count +
+                            " versões. As leves ficam primeiro; digite pra procurar qualquer uma.", -1);
                     });
                 }
                 catch (Exception ex)
                 {
-                    Avisar("Nao consegui buscar a lista de versoes: " + ex.Message, -1);
+                    Avisar("Não consegui buscar a lista de versões. " + Rede.TraduzirGeral(ex), -1);
                 }
             });
             th.IsBackground = true;
@@ -1846,24 +2371,24 @@ namespace ZimPlay
             if (string.IsNullOrEmpty(clientId))
             {
                 DialogResult r = MessageBox.Show(
-                    "Para entrar com a conta Microsoft, o ZIM Play precisa de um aplicativo proprio " +
+                    "Para entrar com a conta Microsoft, o ZIM Play precisa de um aplicativo próprio " +
                     "registrado na Microsoft e aprovado pela Mojang. Isso e regra da Microsoft para " +
-                    "todo launcher de terceiros, e a aprovacao leva dias.\n\n" +
-                    "Sua senha nunca passa pelo ZIM Play: o login acontece na pagina da Microsoft, " +
-                    "com um codigo curto.\n\n" +
-                    "Quer colar agora o ID do aplicativo (se ja tiver um aprovado)?\n" +
-                    "Se nao tiver, aperte Nao e continue no teste offline por enquanto.",
+                    "todo launcher de terceiros, e a aprovação leva dias.\n\n" +
+                    "Sua senha nunca passa pelo ZIM Play: o login acontece na página da Microsoft, " +
+                    "com um código curto.\n\n" +
+                    "Quer colar agora o ID do aplicativo (se já tiver um aprovado)?\n" +
+                    "Sé não tiver, aperte Não e continue no teste offline por enquanto.",
                     "Conta Microsoft", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r != DialogResult.Yes) return;
                 string colado = PerguntarTexto("ID do aplicativo Microsoft",
-                    "Cole aqui o ID publico do aplicativo aprovado pela Mojang:");
+                    "Cole aqui o ID público do aplicativo aprovado pela Mojang:");
                 if (string.IsNullOrEmpty(colado)) return;
                 config.ClientIdMicrosoft = colado.Trim();
                 SalvarConfig();
                 clientId = config.ClientIdMicrosoft;
             }
             string idFinal = clientId;
-            Avisar("Pedindo um codigo curto para a Microsoft...", 5);
+            Avisar("Pedindo um código curto para a Microsoft...", 5);
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
@@ -1871,10 +2396,10 @@ namespace ZimPlay
                         BeginInvoke((MethodInvoker)delegate {
                             try { Clipboard.SetText(codigo); } catch { }
                             MessageBox.Show(
-                                "Seu codigo curto e:\n\n        " + codigo + "\n\n" +
-                                "Ele ja foi copiado. Vou abrir a pagina da Microsoft: cole o codigo, " +
-                                "entre com sua conta la (a senha fica so na Microsoft) e volte aqui.\n\n" +
-                                "Pode fazer pelo celular tambem: " + endereco,
+                                "Seu código curto e:\n\n        " + codigo + "\n\n" +
+                                "Ele já foi copiado. Vou abrir a página da Microsoft: cole o código, " +
+                                "entre com sua conta la (a senha fica só na Microsoft) e volte aqui.\n\n" +
+                                "Pode fazer pelo celular também: " + endereco,
                                 "Entrar com Microsoft", MessageBoxButtons.OK, MessageBoxIcon.Information);
                             try { Process.Start(endereco); } catch { }
                         });
@@ -1890,8 +2415,8 @@ namespace ZimPlay
                 catch (Exception ex)
                 {
                     BeginInvoke((MethodInvoker)delegate {
-                        Avisar("Login nao deu certo: " + ex.Message, -1);
-                        Erro("Nao consegui entrar com a conta Microsoft.", ex);
+                        Avisar("Login não deu certo: " + ex.Message, -1);
+                        Erro("Não consegui entrar com a conta Microsoft.", ex);
                     });
                 }
             });
@@ -1922,7 +2447,7 @@ namespace ZimPlay
             else
             {
                 if (MessageBox.Show("Apagar a conta \"" + ContaAtual().Nome + "\" deste launcher?\n" +
-                    "Isso nao apaga a conta na Microsoft nem os mundos.",
+                    "Isso não apaga a conta na Microsoft nem os mundos.",
                     "Contas", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 config.Contas.RemoveAt(config.ContaAtual);
                 config.ContaAtual = 0;
@@ -1973,8 +2498,8 @@ namespace ZimPlay
             SomClique();
             if (ContaAtual().Tipo != "microsoft")
             {
-                MessageBox.Show("A skin so existe na conta Microsoft de verdade.\n" +
-                    "Entre com sua conta primeiro, ai da para trocar a roupa do personagem aqui, sem site em ingles.",
+                MessageBox.Show("A skin só existe na conta Microsoft de verdade.\n" +
+                    "Entre com sua conta primeiro, ai da para trocar a roupa do personagem aqui, sem site em inglês.",
                     "Trocar skin", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -1983,8 +2508,8 @@ namespace ZimPlay
                 Filter = "Imagem PNG|*.png" })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
-                bool fino = MessageBox.Show("O modelo do seu personagem e o fino (bracos fininhos)?\n" +
-                    "Sim = fino. Nao = classico.",
+                bool fino = MessageBox.Show("O modelo do seu personagem é o fino (braços fininhos)?\n" +
+                    "Sim = fino. Não = clássico.",
                     "Trocar skin", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
                 string caminho = dlg.FileName;
                 Thread th = new Thread((ThreadStart)delegate {
@@ -1999,7 +2524,7 @@ namespace ZimPlay
                     }
                     catch (Exception ex)
                     {
-                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui trocar a skin.", ex); });
+                        BeginInvoke((MethodInvoker)delegate { Erro("Não consegui trocar a skin.", ex); });
                     }
                 });
                 th.IsBackground = true;
@@ -2017,7 +2542,7 @@ namespace ZimPlay
             if (!string.IsNullOrEmpty(doAmbiente)) clientId = doAmbiente;
             if (string.IsNullOrEmpty(clientId))
                 throw new Exception("falta o ID do aplicativo Microsoft aprovado pela Mojang. " +
-                    "Aperte \"Entrar com Microsoft\" para ver a explicacao.");
+                    "Aperte \"Entrar com Microsoft\" para ver a explicação.");
             ContaMicrosoft.Renovar(clientId, conta);
             SalvarConfig();
         }
@@ -2026,20 +2551,20 @@ namespace ZimPlay
         string PastaDaInstancia(Instancia instancia)
         {
             if (instancia.Nome == "Principal") return Path.Combine(raiz, "jogo");
-            return Path.Combine(raiz, "instancias", Arquivos.LimparNome(instancia.Nome));
+            return Path.Combine(raiz, "instâncias", Arquivos.LimparNome(instancia.Nome));
         }
 
         void NovaInstancia()
         {
             SomClique();
-            string nome = PerguntarTexto("Nova instancia",
-                "Nome da instancia (ex.: Mods leves, Mundo do amigo):");
+            string nome = PerguntarTexto("Nova instância",
+                "Nome da instância (ex.: Mods leves, Mundo do amigo):");
             if (string.IsNullOrEmpty(nome)) return;
             nome = nome.Trim();
             foreach (Instancia i in config.Instancias)
                 if (string.Equals(i.Nome, nome, StringComparison.OrdinalIgnoreCase))
                 {
-                    MessageBox.Show("Ja existe uma instancia com esse nome.", "ZIM Play");
+                    MessageBox.Show("Já existe uma instância com esse nome.", "ZIM Play");
                     return;
                 }
             Instancia nova = new Instancia { Nome = nome, Versao = VersaoDaCaixa() };
@@ -2048,7 +2573,7 @@ namespace ZimPlay
             Directory.CreateDirectory(PastaDaInstancia(nova));
             SalvarConfig();
             RecarregarCombos();
-            Avisar("Instancia \"" + nome + "\" criada, separada das outras.", -1);
+            Avisar("Instância \"" + nome + "\" criada, separada das outras.", -1);
         }
 
         void Importar()
@@ -2056,10 +2581,10 @@ namespace ZimPlay
             SomClique();
             List<string> opcoes = new List<string> {
                 "Importar mundos e ajustes do Minecraft oficial ou do Prism",
-                "Importar uma instancia exportada do ZIM Play (.zip)",
-                "Exportar esta instancia (.zip) para guardar ou passar pra um amigo"
+                "Importar uma instância exportada do ZIM Play (.zip)",
+                "Exportar esta instância (.zip) para guardar ou passar pra um amigo"
             };
-            int escolha = EscolherDaLista("Importar e exportar", "O que voce quer fazer?", opcoes);
+            int escolha = EscolherDaLista("Importar e exportar", "O que você quer fazer?", opcoes);
             if (escolha == 0) ImportarDeOutroLauncher();
             else if (escolha == 1) ImportarZip();
             else if (escolha == 2) ExportarZip();
@@ -2069,11 +2594,11 @@ namespace ZimPlay
         {
             MessageBox.Show("Escolha a pasta do outro launcher:\n\n" +
                 "- Oficial: a pasta .minecraft\n" +
-                "- Prism: a pasta da instancia (a que tem .minecraft dentro)\n\n" +
-                "Vou copiar mundos, ajustes, texturas e mods para esta instancia, sem apagar nada de la.",
+                "- Prism: a pasta da instância (a que tem .minecraft dentro)\n\n" +
+                "Vou copiar mundos, ajustes, texturas e mods para esta instância, sem apagar nada de la.",
                 "Importar", MessageBoxButtons.OK, MessageBoxIcon.Information);
             using (FolderBrowserDialog dlg = new FolderBrowserDialog {
-                Description = "Escolha a pasta .minecraft ou a pasta da instancia do Prism" })
+                Description = "Escolha a pasta .minecraft ou a pasta da instância do Prism" })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
                 string origem = dlg.SelectedPath;
@@ -2082,7 +2607,7 @@ namespace ZimPlay
                 if (!Directory.Exists(Path.Combine(origem, "saves")) &&
                     !File.Exists(Path.Combine(origem, "options.txt")))
                 {
-                    MessageBox.Show("Nessa pasta nao achei mundos nem ajustes do Minecraft.\n" +
+                    MessageBox.Show("Nessa pasta não achei mundos nem ajustes do Minecraft.\n" +
                         "Confira se escolheu a pasta certa.", "Importar",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
@@ -2104,11 +2629,11 @@ namespace ZimPlay
                             string para = Path.Combine(destino, arquivo);
                             if (File.Exists(de) && !File.Exists(para)) File.Copy(de, para);
                         }
-                        Avisar("Importacao pronta! Seus mundos ja estao nesta instancia.", 100);
+                        Avisar("Importação pronta! Seus mundos já estão nesta instância.", 100);
                     }
                     catch (Exception ex)
                     {
-                        BeginInvoke((MethodInvoker)delegate { Erro("A importacao nao deu certo.", ex); });
+                        BeginInvoke((MethodInvoker)delegate { Erro("A importação não deu certo.", ex); });
                     }
                 });
                 th.IsBackground = true;
@@ -2119,7 +2644,7 @@ namespace ZimPlay
         void ExportarZip()
         {
             using (SaveFileDialog dlg = new SaveFileDialog {
-                Title = "Guardar a instancia exportada",
+                Title = "Guardar a instância exportada",
                 Filter = "Arquivo ZIP|*.zip",
                 FileName = Arquivos.LimparNome(InstanciaAtual().Nome) + ".zip" })
             {
@@ -2129,14 +2654,14 @@ namespace ZimPlay
                 Thread th = new Thread((ThreadStart)delegate {
                     try
                     {
-                        Avisar("Empacotando a instancia...", 40);
+                        Avisar("Empacotando a instância...", 40);
                         if (File.Exists(destino)) File.Delete(destino);
                         ZipFile.CreateFromDirectory(origem, destino);
-                        Avisar("Instancia exportada: " + destino, 100);
+                        Avisar("Instância exportada: " + destino, 100);
                     }
                     catch (Exception ex)
                     {
-                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui exportar.", ex); });
+                        BeginInvoke((MethodInvoker)delegate { Erro("Não consegui exportar.", ex); });
                     }
                 });
                 th.IsBackground = true;
@@ -2147,11 +2672,11 @@ namespace ZimPlay
         void ImportarZip()
         {
             using (OpenFileDialog dlg = new OpenFileDialog {
-                Title = "Escolha a instancia exportada (.zip)",
+                Title = "Escolha a instância exportada (.zip)",
                 Filter = "Arquivo ZIP|*.zip" })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
-                string nome = PerguntarTexto("Importar instancia", "Nome da nova instancia:");
+                string nome = PerguntarTexto("Importar instância", "Nome da nova instância:");
                 if (string.IsNullOrEmpty(nome)) return;
                 Instancia nova = new Instancia { Nome = nome.Trim(), Versao = VersaoDaCaixa() };
                 string destino = PastaDaInstancia(nova);
@@ -2159,7 +2684,7 @@ namespace ZimPlay
                 Thread th = new Thread((ThreadStart)delegate {
                     try
                     {
-                        Avisar("Desempacotando a instancia...", 40);
+                        Avisar("Desempacotando a instância...", 40);
                         Directory.CreateDirectory(destino);
                         ZipFile.ExtractToDirectory(zip, destino);
                         BeginInvoke((MethodInvoker)delegate {
@@ -2167,12 +2692,12 @@ namespace ZimPlay
                             config.InstanciaAtual = config.Instancias.Count - 1;
                             SalvarConfig();
                             RecarregarCombos();
-                            Avisar("Instancia importada: " + nova.Nome, 100);
+                            Avisar("Instância importada: " + nova.Nome, 100);
                         });
                     }
                     catch (Exception ex)
                     {
-                        BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui importar esse zip.", ex); });
+                        BeginInvoke((MethodInvoker)delegate { Erro("Não consegui importar esse zip.", ex); });
                     }
                 });
                 th.IsBackground = true;
@@ -2186,7 +2711,7 @@ namespace ZimPlay
             string pastaSaves = Path.Combine(PastaDaInstancia(InstanciaAtual()), "saves");
             if (!Directory.Exists(pastaSaves) || Directory.GetDirectories(pastaSaves).Length == 0)
             {
-                MessageBox.Show("Ainda nao tem mundo nesta instancia.\n" +
+                MessageBox.Show("Ainda não tem mundo nesta instância.\n" +
                     "Jogue um pouquinho, crie um mundo, e volte aqui para fazer o backup.",
                     "Backup de mundo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -2196,7 +2721,7 @@ namespace ZimPlay
                 mundos.Add(Path.GetFileName(pasta) + "  (" +
                     Arquivos.TamanhoBonito(Arquivos.TamanhoPasta(pasta)) + ")");
             int escolha = EscolherDaLista("Backup de mundo",
-                "Escolha o mundo para copiar com seguranca:", mundos);
+                "Escolha o mundo para copiar com segurança:", mundos);
             if (escolha < 0) return;
             string nomeMundo = Path.GetFileName(Directory.GetDirectories(pastaSaves)[escolha]);
             string pastaBackup = Path.Combine(raiz, "backups");
@@ -2217,7 +2742,7 @@ namespace ZimPlay
                 }
                 catch (Exception ex)
                 {
-                    BeginInvoke((MethodInvoker)delegate { Erro("O backup nao deu certo.", ex); });
+                    BeginInvoke((MethodInvoker)delegate { Erro("O backup não deu certo.", ex); });
                 }
             });
             th.IsBackground = true;
@@ -2238,10 +2763,11 @@ namespace ZimPlay
                 conta.Nome = nome.Length == 0 ? "Jogador" : nome;
             }
             SalvarConfig();
-            if (instancia.Versao.CompareTo("1.16.5") > 0 && Environment.OSVersion.Version.Major < 10)
+            if (Motor.VersaoMaiorQue(instancia.Versao, "1.16.5") &&
+                Environment.OSVersion.Version.Major < 10)
             {
                 DialogResult r = MessageBox.Show(
-                    "No Windows 7, o Minecraft vai bem ate a 1.16.5. A versao " + instancia.Versao +
+                    "No Windows 7, o Minecraft vai bem ate a 1.16.5. A versão " + instancia.Versao +
                     " pede Java e Windows mais novos e pode nem abrir aqui.\n\nQuer tentar mesmo assim?",
                     "Windows 7", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (r != DialogResult.Yes) return;
@@ -2258,7 +2784,7 @@ namespace ZimPlay
                         ManualResetEvent respondeu = new ManualResetEvent(false);
                         BeginInvoke((MethodInvoker)delegate {
                             DialogResult r = MessageBox.Show(
-                                "Achei possivel problema nos mods:\n\n- " +
+                                "Achei possível problema nos mods:\n\n- " +
                                 string.Join("\n- ", avisosMods.ToArray()) +
                                 "\n\nQuer abrir o jogo mesmo assim?",
                                 "Aviso de mod", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
@@ -2269,11 +2795,13 @@ namespace ZimPlay
                         if (!continuar)
                         {
                             BeginInvoke((MethodInvoker)delegate { jogar.Enabled = true; });
-                            Avisar("Jogo nao aberto. Arrume os mods e tente de novo.", -1);
+                            Avisar("Jogo não aberto. Arrume os mods e tente de novo.", -1);
                             return;
                         }
                     }
                     Motor motor = new Motor(raiz, instancia, conta, Avisar);
+                    motor.MemoriaMB = config.MemoriaMB;
+                    motor.JavaCaminho = config.JavaCaminho;
                     motor.Reparar = reparo;
                     Process jogo = motor.PrepararEAbrir();
                     inicioSessao = DateTime.Now;
@@ -2308,7 +2836,7 @@ namespace ZimPlay
                     BeginInvoke((MethodInvoker)delegate {
                         jogar.Enabled = true;
                         Show();
-                        Erro("Nao consegui abrir o jogo.", ex);
+                        Erro("Não consegui abrir o jogo.", ex);
                     });
                 }
             });
@@ -2352,12 +2880,12 @@ namespace ZimPlay
                             mc.IndexOf(">=", StringComparison.Ordinal) < 0 &&
                             mc.IndexOf("~", StringComparison.Ordinal) < 0)
                             avisos.Add(Path.GetFileName(jar) + " pede Minecraft " + mc +
-                                ", mas esta instancia e " + instancia.Versao + ".");
+                                ", mas esta instância e " + instancia.Versao + ".");
                     }
                 }
                 catch
                 {
-                    avisos.Add(Path.GetFileName(jar) + " parece quebrado (nao consegui ler o arquivo).");
+                    avisos.Add(Path.GetFileName(jar) + " parece quebrado (não consegui ler o arquivo).");
                 }
             }
             return avisos;
@@ -2453,9 +2981,10 @@ namespace ZimPlay
             {
                 DialogResult r = MessageBox.Show(
                     "O pacote leve (Fabric + Sodium + Lithium + FerriteCore) funciona na 1.16.5, " +
-                    "que e a melhor versao pro seu Windows 7.\n\n" +
-                    "Na " + instancia.Versao + " esses mods nao existem do mesmo jeito.\n\n" +
-                    "Quer trocar esta instancia para 1.16.5 e deixar leve?",
+                    "que é a melhor versão pro seu Windows 7.\n\n" +
+                    "Na " + instancia.Versao + " o Fabric nem existe (começa na 1.14): " +
+                    "lá o leve é Forge + OptiFine, na aba Carregadores.\n\n" +
+                    "Quer trocar esta instância para 1.16.5 e deixar leve?",
                     "Deixar leve", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r != DialogResult.Yes) return;
                 instancia.Versao = "1.16.5";
@@ -2480,14 +3009,14 @@ namespace ZimPlay
                         Avisar("Pacote leve pronto! Aperte JOGAR e veja o FPS com F3.", 100);
                         MessageBox.Show("Pronto, deixei leve!\n\nInstalado:\n- " +
                             string.Join("\n- ", instalados.ToArray()) +
-                            "\n\nTambem ajustei os graficos pro seu PC (ver 6 pedacos longe, grafico rapido, sem nuvem).\n" +
+                            "\n\nTambem ajustei os gráficos pro seu PC (ver 6 pedaços longe, gráfico rápido, sem nuvem).\n" +
                             "Aperte JOGAR e, dentro do jogo, aperte F3 para ver o FPS.",
                             "Deixar leve", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
                 }
                 catch (Exception ex)
                 {
-                    BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui montar o pacote leve.", ex); });
+                    BeginInvoke((MethodInvoker)delegate { Erro("Não consegui montar o pacote leve.", ex); });
                 }
             });
             th.IsBackground = true;
@@ -2507,8 +3036,8 @@ namespace ZimPlay
             {
                 Label aviso = new Label {
                     Text = "Procurando para Minecraft " + instancia.Versao +
-                        (instancia.Loader == "fabric" ? " com Fabric" : " (aperte Deixar leve antes para mods)") +
-                        ". So fonte oficial, com conferencia de arquivo.",
+                        (instancia.Loader == "vanilla" || instancia.Loader == "optifine" ? " (escolha um carregador na aba Carregadores para mods)" : " com " + NomeLoader(instancia.Loader)) +
+                        ". Só fonte oficial, com conferência de arquivo.",
                     Left = 16, Top = 12, Width = 680, Height = 28 };
                 ComboBox tipo = new ComboBox {
                     Left = 16, Top = 46, Width = 170,
@@ -2536,13 +3065,13 @@ namespace ZimPlay
                         try
                         {
                             List<Modrinth.Resultado> achados =
-                                Modrinth.Buscar(busca.Text.Trim(), tipoApi, instancia.Versao);
+                                Modrinth.Buscar(busca.Text.Trim(), tipoApi, instancia.Versao, instancia.Loader);
                             f.BeginInvoke((MethodInvoker)delegate {
                                 resultados = achados;
                                 lista.Items.Clear();
                                 foreach (Modrinth.Resultado r in achados) lista.Items.Add(r);
                                 estado.Text = achados.Count == 0
-                                    ? "Nada achado para esta versao. Tente outro nome."
+                                    ? "Nada achado para esta versão. Tente outro nome."
                                     : achados.Count + " achados. Escolha um e aperte Instalar.";
                                 instalar.Enabled = achados.Count > 0;
                                 procurar.Enabled = true;
@@ -2551,7 +3080,7 @@ namespace ZimPlay
                         catch (Exception ex)
                         {
                             f.BeginInvoke((MethodInvoker)delegate {
-                                estado.Text = "Deu ruim na busca: " + ex.Message;
+                                estado.Text = "Deu ruim na busca: " + Rede.TraduzirGeral(ex);
                                 procurar.Enabled = true;
                             });
                         }
@@ -2564,9 +3093,17 @@ namespace ZimPlay
                     Modrinth.Resultado escolhido = resultados[lista.SelectedIndex];
                     string pasta = escolhido.Tipo == "mod" ? "mods" :
                         (escolhido.Tipo == "resourcepack" ? "resourcepacks" : "shaderpacks");
-                    if (escolhido.Tipo == "mod" && instancia.Loader != "fabric")
+                    if (escolhido.Tipo == "mod" &&
+                        (instancia.Loader == "vanilla" || instancia.Loader == "optifine"))
                     {
-                        if (MessageBox.Show("Mod precisa do Fabric. Quer ligar o Fabric nesta instancia?",
+                        if (!Motor.VersaoMaiorQue(instancia.Versao, "1.13.2"))
+                        {
+                            MessageBox.Show("Na " + instancia.Versao + " o Fabric não existe. " +
+                                "Mod aqui é de Forge: instale o Forge na aba Carregadores primeiro.",
+                                "Loja de mods", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            return;
+                        }
+                        if (MessageBox.Show("Mod precisa de carregador. Quer ligar o Fabric nesta instância?",
                             "Loja de mods", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                             return;
                         instancia.Loader = "fabric";
@@ -2574,7 +3111,7 @@ namespace ZimPlay
                         RecarregarInstancias();
                     }
                     if (escolhido.Tipo == "shader")
-                        MessageBox.Show("Shader e pesado e precisa do Iris ou OptiFine para funcionar.\n" +
+                        MessageBox.Show("Shader é pesado e precisa do Iris ou OptiFine para funcionar.\n" +
                             "Em PC fraco pode cair muito o FPS. Vou baixar mesmo assim para a pasta shaderpacks.",
                             "Aviso de peso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     estado.Text = "Instalando " + escolhido.Titulo + "...";
@@ -2586,7 +3123,7 @@ namespace ZimPlay
                             string feito = Modrinth.Instalar(escolhido.Slug, escolhido.Tipo,
                                 instancia.Versao, destino, delegate(string t, int pct) {
                                     f.BeginInvoke((MethodInvoker)delegate { estado.Text = t; });
-                                });
+                                }, instancia.Loader);
                             f.BeginInvoke((MethodInvoker)delegate {
                                 estado.Text = "Instalado: " + feito;
                                 instalar.Enabled = true;
@@ -2595,7 +3132,7 @@ namespace ZimPlay
                         catch (Exception ex)
                         {
                             f.BeginInvoke((MethodInvoker)delegate {
-                                estado.Text = "Nao deu certo: " + ex.Message;
+                                estado.Text = "Não deu certo: " + Rede.TraduzirGeral(ex);
                                 instalar.Enabled = true;
                             });
                         }
@@ -2610,156 +3147,625 @@ namespace ZimPlay
             }
         }
 
-        void ModsEReparo()
+        // ----- janela base bonita para as abas -----
+        Form JanelaAba(string titulo, int largura, int altura)
+        {
+            Form f = new Form {
+                Text = titulo, ClientSize = new Size(largura, altura),
+                StartPosition = FormStartPosition.CenterParent,
+                BackColor = FundoEscuro, ForeColor = Color.White,
+                Font = new Font("Segoe UI", 11F),
+                MinimumSize = new Size(640, 480)
+            };
+            return f;
+        }
+        Label TituloAba(Form f, string texto, string subtitulo)
+        {
+            Label t = new Label {
+                Text = texto, Left = 24, Top = 18, AutoSize = true,
+                Font = new Font("Segoe UI", 20F, FontStyle.Bold), ForeColor = Color.White
+            };
+            f.Controls.Add(t);
+            Label st = new Label {
+                Text = subtitulo, Left = 26, Top = 56, Width = f.ClientSize.Width - 52,
+                Height = 40, ForeColor = TextoFraco, Font = new Font("Segoe UI", 11F),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
+            };
+            f.Controls.Add(st);
+            return st;
+        }
+        BotaoZim BotaoAba(Control pai, string texto, int x, int y, int largura, int altura,
+            bool principal, EventHandler clique)
+        {
+            BotaoZim b = new BotaoZim {
+                Text = texto, Left = x, Top = y, Width = largura, Height = altura,
+                Principal = principal, Font = new Font("Segoe UI", 11F, FontStyle.Bold)
+            };
+            b.Click += clique;
+            pai.Controls.Add(b);
+            return b;
+        }
+
+        // ----- aba Carregadores -----
+        void Carregadores()
         {
             SomClique();
             Instancia instancia = InstanciaAtual();
-            string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
-            Directory.CreateDirectory(pastaMods);
-            List<string> opcoes = new List<string> {
-                "Reparo: conferir e baixar de novo so o que quebrou (sem apagar mundos)",
-                "Conferir mods instalados (avisa mod quebrado ou de outra versao)",
-                "Abrir a pasta de mods",
-                "Colocar um mod baixado na mao (.jar) - serve para CurseForge tambem",
-                "Ajuda com OptiFine na 1.12.2 (voce baixa do site oficial dele)"
-            };
-            foreach (string jar in Directory.GetFiles(pastaMods, "*.jar"))
-                opcoes.Add("Mod instalado: " + Path.GetFileName(jar) + " (" +
-                    Arquivos.TamanhoBonito(new FileInfo(jar).Length) + ")");
-            int escolha = EscolherDaLista("Mods e reparo", "Instancia: " + instancia.Nome, opcoes);
-            if (escolha == 0)
+            string versao = VersaoDaCaixa();
+            using (Form f = JanelaAba("Carregadores do ZIM Play", 860, 640))
             {
-                jogar.Enabled = false;
+                TituloAba(f, "Carregadores",
+                    "Para o Minecraft " + versao + " (instância " + instancia.Nome + "). " +
+                    "Escolha um: ele entra nesta instância ou numa nova, já pronta pra jogar.");
+                string[,] itens = new string[,] {
+                    { "vanilla", "Sem carregador (original)", "Leve",
+                      "Minecraft do jeitinho da Mojang, sem mods. O mais leve de todos." },
+                    { "fabric", "Fabric", "Leve",
+                      "O leve dos mods de FPS (Sodium e companhia). Existe da 1.14 pra frente. " +
+                      "Na 1.12.2 ele não existe — lá é Forge + OptiFine." },
+                    { "quilt", "Quilt", "Leve",
+                      "Parente do Fabric, também leve, aceita quase todo mod de Fabric. Da 1.14 pra frente." },
+                    { "forge", "Forge", "Pesado",
+                      "O clássico dos mods grandes, existe em quase toda versão (inclusive 1.12.2 e 1.8.9). " +
+                      "Pede baixar o instalador na página oficial dele; aqui você só escolhe o arquivo." },
+                    { "neoforge", "NeoForge", "Pesado",
+                      "O Forge novo, da 1.20.2 pra frente. Instala de um clique, direto da fonte oficial dele." },
+                    { "optifine", "OptiFine", "Leve",
+                      "FPS e shaders, com edição Light (a mais leve) em várias versões. " +
+                      "Regra deles: baixar só na página oficial. Aqui você escolhe o arquivo baixado." }
+                };
+                int y = 108;
+                for (int i = 0; i < itens.GetLength(0); i++)
+                {
+                    string loader = itens[i, 0];
+                    PainelCartao cartao = new PainelCartao {
+                        Left = 24, Top = y, Width = 812, Height = 72,
+                        Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
+                    };
+                    f.Controls.Add(cartao);
+                    Label nome = new Label {
+                        Text = itens[i, 1] + (instancia.Loader == loader ? "   ● nesta instância" : ""),
+                        Left = 18, Top = 10, AutoSize = true,
+                        Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                        ForeColor = instancia.Loader == loader ? Verde : Color.White
+                    };
+                    cartao.Controls.Add(nome);
+                    Label peso = new Label {
+                        Text = "Peso: " + itens[i, 2], Left = 620, Top = 12, Width = 170,
+                        ForeColor = TextoFraco, Font = new Font("Segoe UI", 10F),
+                        Anchor = AnchorStyles.Right | AnchorStyles.Top, TextAlign = ContentAlignment.MiddleRight
+                    };
+                    cartao.Controls.Add(peso);
+                    Label desc = new Label {
+                        Text = itens[i, 3], Left = 18, Top = 36, Width = 560, Height = 32,
+                        ForeColor = TextoFraco, Font = new Font("Segoe UI", 10F),
+                        Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
+                    };
+                    cartao.Controls.Add(desc);
+                    string loaderCopia = loader;
+                    BotaoZim usar = BotaoAba(cartao, "Usar nesta", 596, 30, 96, 36, false,
+                        delegate { UsarCarregador(f, loaderCopia, versao, false); });
+                    usar.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                    usar.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+                    BotaoZim nova = BotaoAba(cartao, "Nova instância", 700, 30, 96, 36, false,
+                        delegate { UsarCarregador(f, loaderCopia, versao, true); });
+                    nova.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                    nova.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                    y += 82;
+                }
+                Label rodape = new Label {
+                    Text = "Forge e OptiFine pedem baixar pela página oficial deles (é assim que eles se sustentam). " +
+                           "O ZIM Play abre a página certa, você baixa e escolhe o arquivo aqui — sem redistribuir nada.",
+                    Left = 26, Top = y + 2, Width = 800, Height = 36, ForeColor = TextoFraco,
+                    Font = new Font("Segoe UI", 10F),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
+                };
+                f.Controls.Add(rodape);
+                f.ShowDialog(this);
+            }
+            RecarregarInstancias();
+        }
+
+        void UsarCarregador(Form dono, string loader, string versao, bool novaInstancia)
+        {
+            // Avisos de existência por versão, em português, antes de qualquer download
+            if ((loader == "fabric" || loader == "quilt") && !Motor.VersaoMaiorQue(versao, "1.13.2"))
+            {
+                MessageBox.Show("O " + (loader == "fabric" ? "Fabric" : "Quilt") +
+                    " não existe para o Minecraft " + versao + " (começa na 1.14).\n\n" +
+                    "Para a " + versao + ", o caminho é Forge + OptiFine. " +
+                    "Ou troque a versão para 1.16.5 e use o botão Deixar leve.",
+                    "Carregadores", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (loader == "neoforge" && !Motor.VersaoMaiorQue(versao, "1.20.1"))
+            {
+                MessageBox.Show("O NeoForge não existe para o Minecraft " + versao +
+                    " (começa na 1.20.2).\n\nPara a " + versao + ", use Forge ou Fabric.",
+                    "Carregadores", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            Instancia alvo = InstanciaAtual();
+            if (novaInstancia)
+            {
+                string nomePadrao = "Minecraft " + versao + " + " + NomeLoader(loader);
+                string nome = PerguntarTexto("Nova instância",
+                    "Nome da nova instância (já vem com " + NomeLoader(loader) + "):");
+                if (nome == null) return;
+                nome = nome.Trim().Length == 0 ? nomePadrao : nome.Trim();
+                foreach (Instancia i in config.Instancias)
+                    if (string.Equals(i.Nome, nome, StringComparison.OrdinalIgnoreCase))
+                    {
+                        MessageBox.Show("Já existe uma instância com esse nome.", "Carregadores");
+                        return;
+                    }
+                alvo = new Instancia { Nome = nome, Versao = versao, Loader = loader };
+                config.Instancias.Add(alvo);
+                config.InstanciaAtual = config.Instancias.Count - 1;
+                Directory.CreateDirectory(PastaDaInstancia(alvo));
+            }
+            alvo.Versao = versao;
+            alvo.Loader = loader;
+            SalvarConfig();
+            RecarregarCombos();
+
+            if (loader == "vanilla" || loader == "fabric" || loader == "quilt")
+            {
+                Avisar(NomeLoader(loader) + " ligado na instância " + alvo.Nome +
+                    ". Aperte JOGAR que ele baixa e monta sozinho.", -1);
+                dono.Close();
+                return;
+            }
+            if (loader == "neoforge")
+            {
+                Avisar("NeoForge ligado. Na primeira vez que apertar JOGAR, ele baixa o " +
+                    "instalador oficial e instala sozinho nesta instância.", -1);
+                dono.Close();
+                return;
+            }
+            if (loader == "forge")
+            {
+                DialogResult r = MessageBox.Show(
+                    "O Forge pede baixar o instalador na página oficial dele " +
+                    "(é o anúncio de lá que sustenta o projeto).\n\n" +
+                    "1. Aperte Sim: abro a página do Forge para o Minecraft " + versao + "\n" +
+                    "2. Baixe o instalador (Installer) da versão recomendada\n" +
+                    "3. Volte aqui e escolha o arquivo baixado\n\n" +
+                    "Já baixou? Aperte Não e escolha o arquivo direto.",
+                    "Forge oficial", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                if (r == DialogResult.Cancel) return;
+                if (r == DialogResult.Yes)
+                    try { Process.Start("https://files.minecraftforge.net/net/minecraftforge/forge/index_" + versao + ".html"); } catch { }
+                EscolherInstalador(dono, alvo, "forge");
+                return;
+            }
+            if (loader == "optifine")
+            {
+                DialogResult r = MessageBox.Show(
+                    "O OptiFine não pode ser redistribuído por outros programas: " +
+                    "o download é só na página oficial dele.\n\n" +
+                    "1. Aperte Sim: abro a página oficial de downloads\n" +
+                    "2. Baixe o OptiFine para Minecraft " + versao +
+                    " (se tiver a edição Light, ela é a mais leve)\n" +
+                    "3. Volte aqui e escolha o arquivo baixado\n\n" +
+                    (Motor.VersaoMaiorQue(versao, "1.12.2")
+                        ? "Nesta versão ele funciona junto do Forge: instale o Forge nesta instância também.\n"
+                        : "Na " + versao + " ele funciona sozinho, sem Forge.\n") +
+                    "Já baixou? Aperte Não e escolha o arquivo direto.",
+                    "OptiFine oficial", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+                if (r == DialogResult.Cancel) return;
+                if (r == DialogResult.Yes)
+                    try { Process.Start("https://optifine.net/downloads"); } catch { }
+                EscolherInstalador(dono, alvo, "optifine");
+                return;
+            }
+        }
+
+        string NomeLoader(string loader)
+        {
+            if (loader == "fabric") return "Fabric";
+            if (loader == "quilt") return "Quilt";
+            if (loader == "forge") return "Forge";
+            if (loader == "neoforge") return "NeoForge";
+            if (loader == "optifine") return "OptiFine";
+            return "Original";
+        }
+
+        void EscolherInstalador(Form dono, Instancia alvo, string loader)
+        {
+            using (OpenFileDialog dlg = new OpenFileDialog {
+                Title = loader == "optifine"
+                    ? "Escolha o OptiFine que você baixou do site oficial"
+                    : "Escolha o instalador do Forge que você baixou do site oficial",
+                Filter = "Arquivo do Minecraft|*.jar" })
+            {
+                if (dlg.ShowDialog(dono) != DialogResult.OK) return;
+                string arquivo = dlg.FileName;
+                if (loader == "optifine")
+                {
+                    string pastaMods = Path.Combine(PastaDaInstancia(alvo), "mods");
+                    Directory.CreateDirectory(pastaMods);
+                    string destino = Path.Combine(pastaMods, Path.GetFileName(arquivo));
+                    File.Copy(arquivo, destino, true);
+                    // Se já tem Forge instalado, o OptiFine entra como mod dele.
+                    string perfilForge = Motor.AcharJsonPerfil(
+                        Path.Combine(raiz, "loaders", Arquivos.LimparNome(alvo.Nome)), alvo.Versao);
+                    if (perfilForge != null) alvo.Loader = "forge";
+                    SalvarConfig();
+                    RecarregarCombos();
+                    Avisar("OptiFine colocado na instância " + alvo.Nome + ". Aperte JOGAR.", -1);
+                    dono.Close();
+                    return;
+                }
+                Avisar("Instalando o Forge com o instalador oficial...", 20);
+                dono.Close();
                 Thread th = new Thread((ThreadStart)delegate {
                     try
                     {
-                        GarantirLoginValido();
-                        Motor motor = new Motor(raiz, instancia, ContaAtual(), Avisar);
-                        motor.Reparar = true;
-                        motor.SomenteConferir = true;
-                        motor.PrepararEAbrir();
+                        Motor motor = new Motor(raiz, alvo, ContaAtual(), Avisar);
+                        motor.JavaCaminho = config.JavaCaminho;
+                        string java = motor.GarantirJavaPublico(
+                            Motor.JavaNecessario(alvo.Versao, null));
+                        Motor.InstalarPerfil(raiz, alvo, arquivo, java, Avisar);
                         BeginInvoke((MethodInvoker)delegate {
-                            jogar.Enabled = true;
-                            MessageBox.Show("Reparo pronto: conferi tudo e baixei de novo so o que estava quebrado.\n" +
-                                "Seus mundos continuam do mesmo jeito.",
-                                "Reparo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            RecarregarCombos();
+                            Avisar("Forge instalado na instância " + alvo.Nome +
+                                ". Aperte JOGAR.", 100);
+                            MessageBox.Show("Forge instalado!\n\nInstância: " + alvo.Nome +
+                                "\nMinecraft: " + alvo.Versao +
+                                "\n\nAperte JOGAR. Mods do Forge vão na pasta de mods " +
+                                "(aba Mods e reparo).",
+                                "Carregadores", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         });
                     }
                     catch (Exception ex)
                     {
                         BeginInvoke((MethodInvoker)delegate {
-                            jogar.Enabled = true;
-                            Erro("O reparo nao deu certo.", ex);
+                            Erro("Não consegui instalar o Forge.", ex);
                         });
                     }
                 });
                 th.IsBackground = true;
                 th.Start();
             }
-            else if (escolha == 1)
-            {
-                List<string> avisos = ConferirMods(instancia);
-                MessageBox.Show(avisos.Count == 0
-                    ? "Nenhum problema achado nos mods desta instancia. Pode jogar tranquilo."
-                    : "Achei isto:\n\n- " + string.Join("\n- ", avisos.ToArray()),
-                    "Conferir mods", MessageBoxButtons.OK,
-                    avisos.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-            }
-            else if (escolha == 2)
-            {
-                try { Process.Start(pastaMods); } catch { }
-            }
-            else if (escolha == 3)
-            {
-                using (OpenFileDialog dlg = new OpenFileDialog {
-                    Title = "Escolha o arquivo .jar do mod",
-                    Filter = "Mod do Minecraft|*.jar" })
-                {
-                    if (dlg.ShowDialog() != DialogResult.OK) return;
-                    string destino = Path.Combine(pastaMods, Path.GetFileName(dlg.FileName));
-                    File.Copy(dlg.FileName, destino, true);
-                    if (instancia.Loader != "fabric")
-                    {
-                        instancia.Loader = "fabric";
-                        SalvarConfig();
-                        RecarregarInstancias();
-                    }
-                    Avisar("Mod colocado: " + Path.GetFileName(destino) +
-                        ". Confira se ele e da versao " + instancia.Versao + ".", -1);
-                }
-            }
-            else if (escolha == 4)
-            {
-                DialogResult r = MessageBox.Show(
-                    "O OptiFine nao pode ser redistribuido por outros programas, entao voce baixa direto do site oficial dele.\n\n" +
-                    "1. Aperte Sim para abrir o site oficial do OptiFine\n" +
-                    "2. Baixe a versao para Minecraft 1.12.2\n" +
-                    "3. Volte aqui, aperte Mods e reparo e escolha \"Colocar um mod baixado na mao\"\n\n" +
-                    "Aviso honesto: na 1.12.2 o OptiFine funciona junto do Forge. Sem Forge, ele sozinho nao carrega como mod.",
-                    "OptiFine 1.12.2", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                if (r == DialogResult.Yes)
-                    try { Process.Start("https://optifine.net/downloads"); } catch { }
-            }
         }
-        // ----- etapa 4: visual e extras -----
-        void Visual()
+
+        // ----- aba Configurações -----
+        void Configuracoes()
         {
             SomClique();
-            List<string> opcoes = new List<string> {
-                "Trocar o papel de fundo (sua imagem atras do launcher)",
-                "Tirar o papel de fundo",
-                config.Sons ? "Desligar os sons leves" : "Ligar os sons leves (clique)",
-                "Ver a cara do ZIM OS: escuro, verde e simples (ja esta assim)"
-            };
-            int escolha = EscolherDaLista("Visual", "Do seu jeito, sem pesar:", opcoes);
-            if (escolha == 0)
+            using (Form f = JanelaAba("Configurações do ZIM Play", 760, 660))
             {
-                using (OpenFileDialog dlg = new OpenFileDialog {
-                    Title = "Escolha uma imagem para o fundo",
-                    Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp" })
+                TituloAba(f, "Configurações",
+                    "Tudo salvo na hora, em português. Mexa sem medo: nada aqui apaga mundos.");
+                int y = 112;
+                Func<string, string, int> linha = delegate(string titulo, string ajuda)
                 {
-                    if (dlg.ShowDialog() != DialogResult.OK) return;
-                    try
-                    {
-                        // Encolhe a foto sozinho para nao pesar na memoria nem no disco
-                        using (Bitmap original = new Bitmap(dlg.FileName))
+                    Label t = new Label {
+                        Text = titulo, Left = 28, Top = y, AutoSize = true,
+                        Font = new Font("Segoe UI", 12F, FontStyle.Bold)
+                    };
+                    f.Controls.Add(t);
+                    Label a = new Label {
+                        Text = ajuda, Left = 28, Top = y + 24, Width = 430, Height = 30,
+                        ForeColor = TextoFraco, Font = new Font("Segoe UI", 10F)
+                    };
+                    f.Controls.Add(a);
+                    int topo = y;
+                    y += 62;
+                    return topo;
+                };
+
+                int topoMemoria = linha("Memória do jogo (RAM)",
+                    "Automático escolhe pelo tamanho do seu PC. PC fraco: 1024 ou 1536 MB.");
+                ComboBox memoria = new ComboBox {
+                    Left = 480, Top = topoMemoria + 6, Width = 240, Height = 34,
+                    DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11F),
+                    BackColor = Tema.Campo, ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
+                    Anchor = AnchorStyles.Right | AnchorStyles.Top
+                };
+                int[] valoresMemoria = new int[] { 0, 1024, 1536, 2048, 3072, 4096, 6144, 8192 };
+                foreach (int v in valoresMemoria)
+                    memoria.Items.Add(v == 0 ? "Automático (recomendado)" : v + " MB");
+                memoria.SelectedIndex = Math.Max(0, Array.IndexOf(valoresMemoria, config.MemoriaMB));
+                memoria.SelectedIndexChanged += delegate {
+                    config.MemoriaMB = valoresMemoria[memoria.SelectedIndex]; SalvarConfig();
+                };
+                f.Controls.Add(memoria);
+
+                int topoJava = linha("Java",
+                    "Automático baixa o Java certo de cada versão. Só mexa se já tiver um Java seu.");
+                TextBox java = new TextBox {
+                    Left = 480, Top = topoJava + 4, Width = 170, Height = 30,
+                    Text = config.JavaCaminho, Font = new Font("Segoe UI", 10F),
+                    BackColor = Tema.Campo, ForeColor = Color.White,
+                    Anchor = AnchorStyles.Right | AnchorStyles.Top
+                };
+                f.Controls.Add(java);
+                BotaoZim procurarJava = BotaoAba(f, "Procurar", 656, topoJava + 2, 76, 34, false,
+                    delegate {
+                        using (OpenFileDialog dlg = new OpenFileDialog {
+                            Title = "Escolha o javaw.exe do seu Java",
+                            Filter = "Java|javaw.exe;java.exe" })
                         {
-                            int largura = Math.Min(920, original.Width);
-                            int altura = (int)(original.Height * (largura / (double)original.Width));
-                            using (Bitmap pequena = new Bitmap(original, largura, altura))
+                            if (dlg.ShowDialog(f) == DialogResult.OK)
                             {
-                                string destino = Path.Combine(raiz, "papel-de-fundo.jpg");
-                                pequena.Save(destino, System.Drawing.Imaging.ImageFormat.Jpeg);
-                                config.PapelDeFundo = destino;
+                                java.Text = dlg.FileName;
+                                config.JavaCaminho = dlg.FileName;
+                                SalvarConfig();
                             }
                         }
-                        SalvarConfig();
-                        AplicarPapelDeFundo();
-                        Avisar("Papel de fundo trocado, ja encolhido para nao pesar.", -1);
+                    });
+                procurarJava.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                java.TextChanged += delegate {
+                    config.JavaCaminho = java.Text.Trim(); SalvarConfig();
+                };
+
+                int topoPasta = linha("Pasta do jogo e dos dados",
+                    raiz + "  (mundos, mods e ajustes ficam aqui)");
+                BotaoZim abrirPasta = BotaoAba(f, "Abrir pasta", 480, topoPasta + 4, 120, 36, false,
+                    delegate { try { Process.Start(raiz); } catch { } });
+                abrirPasta.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim trocarPasta = BotaoAba(f, "Trocar pasta", 608, topoPasta + 4, 124, 36, false,
+                    delegate {
+                        using (FolderBrowserDialog dlg = new FolderBrowserDialog {
+                            Description = "Escolha a nova pasta de dados do ZIM Play (vale ao reabrir)" })
+                        {
+                            if (dlg.ShowDialog(f) != DialogResult.OK) return;
+                            try
+                            {
+                                string nova = Path.Combine(dlg.SelectedPath, "ZIMPlay-dados");
+                                Directory.CreateDirectory(nova);
+                                string configNova = Path.Combine(nova, "zimplay.json");
+                                if (!File.Exists(configNova) && File.Exists(caminhoConfig))
+                                    File.Copy(caminhoConfig, configNova);
+                                File.WriteAllText(Path.Combine(
+                                    AppDomain.CurrentDomain.BaseDirectory, "zimplay-pasta.txt"), nova);
+                                MessageBox.Show("Pasta trocada para:\n" + nova +
+                                    "\n\nVale quando você fechar e abrir o ZIM Play de novo. " +
+                                    "Seus mundos continuam na pasta antiga; copie a pasta " +
+                                    "\"jogo\" e \"instancias\" se quiser levar tudo.",
+                                    "Configurações", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                            catch (Exception ex) { Erro("Não consegui trocar a pasta.", ex); }
+                        }
+                    });
+                trocarPasta.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+
+                int topoVisual = linha("Papel de fundo e sons",
+                    "Sua imagem atrás do launcher (encolhida sozinha) e clique com som leve.");
+                BotaoZim papel = BotaoAba(f, "Trocar imagem", 480, topoVisual + 4, 124, 36, false,
+                    delegate { TrocarPapelDeFundo(); });
+                papel.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim tirarPapel = BotaoAba(f, "Tirar imagem", 612, topoVisual + 4, 120, 36, false,
+                    delegate {
+                        config.PapelDeFundo = ""; SalvarConfig(); AplicarPapelDeFundo();
+                    });
+                tirarPapel.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+
+                CheckBox sons = new CheckBox {
+                    Text = "Sons leves ao clicar", Left = 28, Top = y, Width = 300, Height = 28,
+                    Checked = config.Sons, ForeColor = Color.White, BackColor = Color.Transparent
+                };
+                sons.CheckedChanged += delegate { config.Sons = sons.Checked; SalvarConfig(); SomClique(); };
+                f.Controls.Add(sons);
+                CheckBox fechar = new CheckBox {
+                    Text = "Fechar o ZIM Play quando o jogo abrir", Left = 340, Top = y,
+                    Width = 380, Height = 28, Checked = config.FecharAoAbrir,
+                    ForeColor = Color.White, BackColor = Color.Transparent
+                };
+                fechar.CheckedChanged += delegate {
+                    config.FecharAoAbrir = fechar.Checked;
+                    fecharAoAbrir.Checked = fechar.Checked;
+                    SalvarConfig();
+                };
+                f.Controls.Add(fechar);
+                y += 36;
+                CheckBox conferir = new CheckBox {
+                    Text = "Conferir atualização ao abrir (só avisa, nunca baixa sozinho)",
+                    Left = 28, Top = y, Width = 520, Height = 28,
+                    Checked = config.ConferirAtualizacaoAoAbrir,
+                    ForeColor = Color.White, BackColor = Color.Transparent
+                };
+                conferir.CheckedChanged += delegate {
+                    config.ConferirAtualizacaoAoAbrir = conferir.Checked; SalvarConfig();
+                };
+                f.Controls.Add(conferir);
+                CheckBox avisos = new CheckBox {
+                    Text = "Avisos na tela", Left = 560, Top = y, Width = 170, Height = 28,
+                    Checked = config.Avisos, ForeColor = Color.White, BackColor = Color.Transparent
+                };
+                avisos.CheckedChanged += delegate { config.Avisos = avisos.Checked; SalvarConfig(); };
+                f.Controls.Add(avisos);
+                y += 44;
+
+                int topoIdioma = linha("Idioma",
+                    "Por enquanto só português, do jeitinho que você pediu. Outros idiomas depois.");
+                ComboBox idioma = new ComboBox {
+                    Left = 480, Top = topoIdioma + 6, Width = 252, Height = 34,
+                    DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11F),
+                    BackColor = Tema.Campo, ForeColor = Color.White, FlatStyle = FlatStyle.Flat,
+                    Anchor = AnchorStyles.Right | AnchorStyles.Top
+                };
+                idioma.Items.Add("Português (Brasil)");
+                idioma.SelectedIndex = 0;
+                idioma.SelectedIndexChanged += delegate {
+                    config.Idioma = idioma.SelectedItem.ToString(); SalvarConfig();
+                };
+                f.Controls.Add(idioma);
+
+                BotaoZim atualizar = BotaoAba(f, "Conferir atualização agora",
+                    28, f.ClientSize.Height - 64, 280, 44, true,
+                    delegate { f.Close(); Atualizar(); });
+                atualizar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                Label versao = new Label {
+                    Text = "ZIM Play " + Program.VersaoLauncher + " — feito com ajuda de IA, " +
+                           "sem anúncio e sem rastreio.",
+                    Left = 330, Top = f.ClientSize.Height - 52, Width = 400, Height = 28,
+                    ForeColor = TextoFraco, Font = new Font("Segoe UI", 10F),
+                    Anchor = AnchorStyles.Right | AnchorStyles.Bottom,
+                    TextAlign = ContentAlignment.MiddleRight
+                };
+                f.Controls.Add(versao);
+                f.ShowDialog(this);
+            }
+        }
+
+        void TrocarPapelDeFundo()
+        {
+            using (OpenFileDialog dlg = new OpenFileDialog {
+                Title = "Escolha uma imagem para o fundo",
+                Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp" })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                try
+                {
+                    using (Bitmap original = new Bitmap(dlg.FileName))
+                    {
+                        int largura = Math.Min(1100, original.Width);
+                        int altura = (int)(original.Height * (largura / (double)original.Width));
+                        using (Bitmap pequena = new Bitmap(original, largura, altura))
+                        {
+                            string destino = Path.Combine(raiz, "papel-de-fundo.jpg");
+                            pequena.Save(destino, System.Drawing.Imaging.ImageFormat.Jpeg);
+                            config.PapelDeFundo = destino;
+                        }
                     }
-                    catch (Exception ex) { Erro("Nao consegui usar essa imagem.", ex); }
+                    SalvarConfig();
+                    AplicarPapelDeFundo();
+                    Avisar("Papel de fundo trocado, já encolhido para não pesar.", -1);
                 }
+                catch (Exception ex) { Erro("Não consegui usar essa imagem.", ex); }
             }
-            else if (escolha == 1)
+        }
+
+        // ----- aba Mods e reparo (refeita, organizada) -----
+        void ModsEReparo()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
+            Directory.CreateDirectory(pastaMods);
+            using (Form f = JanelaAba("Mods e reparo do ZIM Play", 820, 600))
             {
-                config.PapelDeFundo = "";
-                SalvarConfig();
-                AplicarPapelDeFundo();
+                TituloAba(f, "Mods e reparo",
+                    "Instância " + instancia.Nome + " — Minecraft " + instancia.Versao +
+                    " com " + NomeLoader(instancia.Loader) + ".");
+                ListBox lista = new ListBox {
+                    Left = 24, Top = 112, Width = 500, Height = 380,
+                    Font = new Font("Segoe UI", 11F),
+                    BackColor = Color.FromArgb(16, 28, 48), ForeColor = Color.White,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Bottom
+                };
+                f.Controls.Add(lista);
+                Action recarregar = delegate {
+                    lista.Items.Clear();
+                    string[] jars = Directory.GetFiles(pastaMods, "*.jar");
+                    if (jars.Length == 0)
+                        lista.Items.Add("(nenhum mod nesta instância ainda)");
+                    foreach (string jar in jars)
+                        lista.Items.Add(Path.GetFileName(jar) + "  (" +
+                            Arquivos.TamanhoBonito(new FileInfo(jar).Length) + ")");
+                    if (lista.Items.Count > 0) lista.SelectedIndex = 0;
+                };
+                recarregar();
+                Label estado = new Label {
+                    Text = "Mod tem que ser da mesma versão e do mesmo carregador do jogo.",
+                    Left = 24, Top = 504, Width = 500, Height = 40, ForeColor = TextoFraco,
+                    Font = new Font("Segoe UI", 10F),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Bottom
+                };
+                f.Controls.Add(estado);
+
+                int bx = 548, bw = 248;
+                BotaoZim reparo = BotaoAba(f, "Reparo (baixar o que quebrou)", bx, 112, bw, 46, true,
+                    delegate { f.Close(); Reparar(); });
+                reparo.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                reparo.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                BotaoZim conferir = BotaoAba(f, "Conferir mods instalados", bx, 168, bw, 46, false,
+                    delegate {
+                        List<string> avisosMods = ConferirMods(instancia);
+                        MessageBox.Show(avisosMods.Count == 0
+                            ? "Nenhum problema achado nos mods desta instância. Pode jogar tranquilo."
+                            : "Achei isto:\n\n- " + string.Join("\n- ", avisosMods.ToArray()),
+                            "Conferir mods", MessageBoxButtons.OK,
+                            avisosMods.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    });
+                conferir.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim loja = BotaoAba(f, "Loja de mods (Modrinth)", bx, 224, bw, 46, false,
+                    delegate { f.Close(); LojaMods(); });
+                loja.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim colocar = BotaoAba(f, "Colocar mod baixado (.jar)", bx, 280, bw, 46, false,
+                    delegate {
+                        using (OpenFileDialog dlg = new OpenFileDialog {
+                            Title = "Escolha o arquivo .jar do mod",
+                            Filter = "Mod do Minecraft|*.jar" })
+                        {
+                            if (dlg.ShowDialog(f) != DialogResult.OK) return;
+                            File.Copy(dlg.FileName,
+                                Path.Combine(pastaMods, Path.GetFileName(dlg.FileName)), true);
+                            recarregar();
+                            estado.Text = "Mod colocado: " + Path.GetFileName(dlg.FileName) +
+                                ". Confira se ele é da versão " + instancia.Versao +
+                                " e do " + NomeLoader(instancia.Loader) + ".";
+                        }
+                    });
+                colocar.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim remover = BotaoAba(f, "Remover mod escolhido", bx, 336, bw, 46, false,
+                    delegate {
+                        if (lista.SelectedIndex < 0) return;
+                        string[] jars = Directory.GetFiles(pastaMods, "*.jar");
+                        if (lista.SelectedIndex >= jars.Length) return;
+                        string nome = Path.GetFileName(jars[lista.SelectedIndex]);
+                        if (MessageBox.Show("Remover o mod \"" + nome + "\" desta instância?",
+                            "Mods e reparo", MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question) != DialogResult.Yes) return;
+                        File.Delete(jars[lista.SelectedIndex]);
+                        recarregar();
+                        estado.Text = "Mod removido: " + nome;
+                    });
+                remover.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim abrir = BotaoAba(f, "Abrir pasta de mods", bx, 392, bw, 46, false,
+                    delegate { try { Process.Start(pastaMods); } catch { } });
+                abrir.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                BotaoZim optifine = BotaoAba(f, "OptiFine (site oficial)", bx, 448, bw, 46, false,
+                    delegate { f.Close(); Carregadores(); });
+                optifine.Anchor = AnchorStyles.Right | AnchorStyles.Top;
+                f.ShowDialog(this);
             }
-            else if (escolha == 2)
-            {
-                config.Sons = !config.Sons;
-                SalvarConfig();
-                SomClique();
-                Avisar(config.Sons ? "Sons leves ligados." : "Sons desligados.", -1);
-            }
-            else if (escolha == 3)
-            {
-                MessageBox.Show("O ZIM Play usa a mesma cara do ZIM OS: fundo escuro, verde vivo, " +
-                    "botao JOGAR gigante e tudo em portugues simples.\n" +
-                    "Sem navegador embutido, sem anuncio, sem rastreio.",
-                    "Visual", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
+        }
+
+        void Reparar()
+        {
+            Instancia instancia = InstanciaAtual();
+            jogar.Enabled = false;
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    GarantirLoginValido();
+                    Motor motor = new Motor(raiz, instancia, ContaAtual(), Avisar);
+                    motor.MemoriaMB = config.MemoriaMB;
+                    motor.JavaCaminho = config.JavaCaminho;
+                    motor.Reparar = true;
+                    motor.SomenteConferir = true;
+                    motor.PrepararEAbrir();
+                    BeginInvoke((MethodInvoker)delegate {
+                        jogar.Enabled = true;
+                        MessageBox.Show("Reparo pronto: conferi tudo e baixei de novo só o que estava quebrado.\n" +
+                            "Seus mundos continuam do mesmo jeito.",
+                            "Reparo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate {
+                        jogar.Enabled = true;
+                        Erro("O reparo não deu certo.", ex);
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
         }
 
         void AplicarPapelDeFundo()
@@ -2801,7 +3807,7 @@ namespace ZimPlay
         {
             if (conferindoAtualizacao) return;
             conferindoAtualizacao = true;
-            if (manual) Avisar("Conferindo se tem atualizacao nova...", 10);
+            if (manual) Avisar("Conferindo se tem atualização nova...", 10);
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
@@ -2812,23 +3818,23 @@ namespace ZimPlay
                         {
                             if (manual)
                             {
-                                Avisar("Voce ja esta na versao mais nova (" +
+                                Avisar("Você já está na versão mais nova (" +
                                     Program.VersaoLauncher + ").", 100);
-                                MessageBox.Show("Voce ja esta na versao mais nova do ZIM Play: " +
+                                MessageBox.Show("Você já está na versão mais nova do ZIM Play: " +
                                     Program.VersaoLauncher + ".\nNada para atualizar.",
                                     "Atualizar", MessageBoxButtons.OK, MessageBoxIcon.Information);
                             }
                             return;
                         }
                         atualizacaoDisponivel = info;
-                        textoAtualizacao.Text = "Tem atualizacao nova do ZIM Play: " + info.Versao +
+                        textoAtualizacao.Text = "Tem atualização nova do ZIM Play: " + info.Versao +
                             "  (a sua e " + Program.VersaoLauncher + ")";
                         faixaAtualizacao.Visible = true;
                         faixaAtualizacao.BringToFront();
                         botaoAtualizar.Text = "Atualizar (nova!)";
                         botaoAtualizar.BackColor = Verde;
                         botaoAtualizar.ForeColor = Color.FromArgb(6, 32, 24);
-                        Avisar("Tem atualizacao nova: " + info.Versao +
+                        Avisar("Tem atualização nova: " + info.Versao +
                             ". Aperte Atualizar para ver o que chegou.", -1);
                         if (manual) MostrarExplicacaoAtualizacao();
                     });
@@ -2839,8 +3845,8 @@ namespace ZimPlay
                         conferindoAtualizacao = false;
                         if (manual)
                         {
-                            Avisar("Nao consegui conferir a atualizacao.", -1);
-                            Erro("Nao consegui conferir se tem atualizacao. " +
+                            Avisar("Não consegui conferir a atualização.", -1);
+                            Erro("Não consegui conferir se tem atualização. " +
                                 "Confira sua internet e tente de novo.", ex);
                         }
                     });
@@ -2857,7 +3863,7 @@ namespace ZimPlay
             if (info == null) { ConferirAtualizacao(true); return; }
             using (Form janela = new Form())
             {
-                janela.Text = "Atualizacao do ZIM Play";
+                janela.Text = "Atualização do ZIM Play";
                 janela.Width = 640; janela.Height = 520;
                 janela.StartPosition = FormStartPosition.CenterParent;
                 janela.BackColor = FundoEscuro;
@@ -2866,13 +3872,13 @@ namespace ZimPlay
                 janela.MinimizeBox = false; janela.MaximizeBox = false;
 
                 Label titulo = new Label {
-                    Text = "Tem atualizacao nova do ZIM Play!",
+                    Text = "Tem atualização nova do ZIM Play!",
                     Left = 24, Top = 18, AutoSize = true,
                     Font = new Font("Segoe UI", 18F, FontStyle.Bold), ForeColor = Verde
                 };
                 janela.Controls.Add(titulo);
                 Label versoes = new Label {
-                    Text = "Versao nova: " + info.Versao + "     A sua: " + Program.VersaoLauncher,
+                    Text = "Versão nova: " + info.Versao + "     A sua: " + Program.VersaoLauncher,
                     Left = 24, Top = 58, AutoSize = true, ForeColor = TextoFraco
                 };
                 janela.Controls.Add(versoes);
@@ -2890,7 +3896,7 @@ namespace ZimPlay
                 };
                 janela.Controls.Add(texto);
                 Label aviso = new Label {
-                    Text = "Nada e baixado sozinho. Seus mundos, contas e ajustes nao sao apagados.",
+                    Text = "Nada e baixado sozinho. Seus mundos, contas e ajustes não são apagados.",
                     Left = 24, Top = 406, AutoSize = true, ForeColor = TextoFraco
                 };
                 janela.Controls.Add(aviso);
@@ -2915,7 +3921,7 @@ namespace ZimPlay
 
                 if (janela.ShowDialog(this) != DialogResult.Yes)
                 {
-                    Avisar("Tudo bem. A atualizacao fica esperando no botao Atualizar.", -1);
+                    Avisar("Tudo bem. A atualização fica esperando no botão Atualizar.", -1);
                     return;
                 }
             }
@@ -2926,7 +3932,7 @@ namespace ZimPlay
         {
             jogar.Enabled = false;
             botaoAtualizar.Enabled = false;
-            Avisar("Baixando a atualizacao " + info.Versao + "...", 0);
+            Avisar("Baixando a atualização " + info.Versao + "...", 0);
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
@@ -2941,10 +3947,10 @@ namespace ZimPlay
                     BeginInvoke((MethodInvoker)delegate {
                         jogar.Enabled = true;
                         botaoAtualizar.Enabled = true;
-                        Avisar("A atualizacao nao deu certo. Voce continua na versao " +
+                        Avisar("A atualização não deu certo. Você continua na versão " +
                             Program.VersaoLauncher + ".", -1);
-                        Erro("Nao consegui atualizar. A versao atual continua funcionando " +
-                            "e seus mundos nao foram apagados. Tente de novo depois.", ex);
+                        Erro("Não consegui atualizar. A versão atual continua funcionando " +
+                            "e seus mundos não foram apagados. Tente de novo depois.", ex);
                     });
                 }
             });

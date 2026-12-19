@@ -6,8 +6,8 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** As etapas 1 a 4 estao prontas, e a versao 5.0.1 traz a tela inicial refeita, bonita de verdade, e detecta atualizacao nova sozinha ao abrir.
-> O login oficial com conta Microsoft esta pronto no codigo, mas aguarda a aprovacao da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
+> ⚠️ **Em desenvolvimento.** A versão 5.1.0 traz aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine), além do visual refeito pra caber em qualquer tela e erros traduzidos em português.
+> O login oficial com conta Microsoft está pronto no código, mas aguarda a aprovação da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
 
@@ -18,7 +18,9 @@ Num PC com 4 GB de RAM, cada mega conta. O ZIM Play é o contrário:
 - 🚪 **Fecha quando o jogo abre** — some da memória e deixa tudo pro Minecraft
 - 🪟 **Windows 7, 8, 10 e 11** — programa nativo leve (C# WinForms), nada de Electron
 - ☕ **Java automático** — baixa o Java certo pra cada versão, você não instala nada na mão
-- 🕹️ **Versões leves em destaque** — 1.16.5, 1.12.2 e 1.8.9 na frente, não escondidas
+- 🕹️ **Todas as versões** — as leves (1.16.5, 1.12.2 e 1.8.9) na frente, e a lista completa da Mojang logo depois, com snapshots opcionais
+- 🧩 **Carregadores** — Fabric, Quilt e NeoForge de um clique; Forge e OptiFine pela página oficial deles, instalados aqui sem redistribuir
+- ⚙️ **Configurações de verdade** — memória, Java, pasta do jogo, papel de fundo, sons e atualização
 - 🔒 **Download só da fonte oficial** — jogo direto da Mojang, com conferência de arquivo (SHA-1)
 - 🇧🇷 **Tudo em português simples**, com botão **JOGAR** gigante
 

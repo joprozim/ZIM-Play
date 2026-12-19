@@ -1,5 +1,15 @@
 # Novidades do ZIM Play
 
+## Versão 5.1.0 — completo de verdade: configurações, todas as versões e carregadores
+- Arrumado o erro ao jogar a 1.12.2 com Fabric: o Fabric não existe nessa versão (começa na 1.14) e o site dele respondia o tal erro 400 em inglês. Agora o ZIM Play explica em português e mostra o caminho certo: Forge + OptiFine na 1.12.2, ou 1.16.5 com o botão Deixar leve. Todo erro de rede agora é traduzido, dizendo o que fazer
+- Visual refeito para caber na tela de verdade: nada cortado em 1366x768 nem em 1280x720, botões inteiros, acentos certos em tudo, uma lua só no fundo e rodapé aparecendo
+- Nova aba Configurações de verdade: memória do jogo, Java automático ou o seu, pasta do jogo, papel de fundo, sons, fechar ao abrir, conferir atualização ao abrir, avisos e idioma — tudo salvo
+- Todas as versões do Minecraft na lista, direto da Mojang: as leves (1.16.5, 1.12.2 e 1.8.9) continuam primeiro, mas qualquer pessoa pode escolher qualquer lançamento, e com a opção ligada aparecem também snapshots e versões antigas beta/alfa. Dá pra digitar pra procurar. O Java certo de cada versão é baixado sozinho
+- Nova aba Carregadores: Fabric e Quilt de um clique, NeoForge de um clique pela fonte oficial dele, e Forge e OptiFine do jeito certo — baixar na página oficial deles (regra deles, sem redistribuir) e escolher o arquivo aqui, que o ZIM Play instala na instância ou numa instância nova já pronta. Tem aviso de peso de cada um e a edição Light do OptiFine, a mais leve, quando existir
+- Aba Mods e reparo refeita, organizada: lista dos mods com tamanho, remover mod, conferir, colocar .jar, abrir a pasta e reparo, tudo em botões grandes
+- Loja de mods agora respeita o carregador da instância (Fabric, Quilt, Forge ou NeoForge), não só Fabric
+- Continua leve para PC fraco, fecha quando o jogo abre e atualiza pela faixa verde, sem baixar nada na mão
+
 ## Versao 5.0.1 — atualizacao funcionando de verdade
 - Arrumado o problema que impedia a atualizacao de baixar: o programa novo agora fica publicado no proprio repositorio do GitHub, num endereco que existe de verdade, sem ninguem precisar colar nada na mao
 - Quem esta numa versao antiga abre o ZIM Play, ve a faixa verde avisando da versao nova, le o que chegou e aperta Atualizar: baixa, confere o arquivo, troca o programa e abre ja novo
