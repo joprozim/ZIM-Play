@@ -1,5 +1,15 @@
 # Novidades do ZIM Play
 
+## Versão 5.3.0 — loja completa, OptiFine sem caçar pasta e dados no %AppData%
+- Loja de mods, texturas e shaders bem mais completa: ao abrir já mostra os mais baixados que combinam com a sua versão e o seu carregador; dá para filtrar por categoria (otimização/FPS, aventura, magia, tecnologia e mais), ordenar por mais baixados, mais seguidos, mais novos ou atualizados há pouco, e procurar pelo nome
+- Clicando num item, aparece a foto, quem fez, quantos downloads e seguidores tem, as categorias e a descrição completa, tudo da fonte oficial (Modrinth). O que já está na instância aparece marcado com ✔
+- Botão novo "Atualizar instalados": confere tudo que a loja instalou nesta instância e atualiza para a versão mais nova que combina com o seu Minecraft, com as dependências obrigatórias junto e conferência de arquivo. Embaixo da loja fica a lista do que já tem instalado
+- OptiFine (e Forge) sem caçar pasta: continua abrindo a página oficial deles, porque é a regra deles — o OptiFine proíbe outros programas de baixar ou redistribuir ele, é assim que eles se sustentam. A diferença é que agora o ZIM Play fica de olho na sua pasta Downloads: quando o arquivo termina de baixar, ele percebe sozinho, instala e te avisa. Se você já tinha baixado antes, ele acha o arquivo e oferece usar direto
+- Na versão instalável, mundos, contas e ajustes agora ficam no lugar de sempre do Windows: %AppData%\ZIMPlay, igual aos outros programas. Se você tinha dados na pasta antiga, ele traz tudo junto na primeira abertura, sem apagar nada. Na portátil continua do lado do programa: levou a pasta, levou tudo. Nas Configurações dá para ver onde está e abrir a pasta
+- Visual da loja refeito no padrão dos launchers bonitos, com cartão de detalhes e foto do mod, sem copiar marca de ninguém
+- O atualizador continua o mesmo que já funcionava: faixa verde avisando, explicação do que chegou, um clique em Atualizar e a versão antiga some sozinha, sem apagar mundos, contas nem ajustes
+
+
 ## Versão 5.2.1 — baixar sem erro e pacote leve que liga e desliga
 - Arrumado o erro que impedia instalar qualquer versão: uma peça antiga do jogo (nas versões 1.8.9, 1.10.2 e 1.12.2) era pedida num endereço que não existe, e o servidor respondia o tal erro 404. Agora o ZIM Play baixa só as peças que a Mojang listou para o Windows
 - Conexão mais forte no Windows 7: o ZIM Play agora força a conexão segura nova que Mojang, Fabric e Modrinth exigem, e se a internet piscar no meio de um download ele tenta de novo sozinho até 3 vezes, em vez de desistir na primeira falha

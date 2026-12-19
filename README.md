@@ -6,7 +6,7 @@
 
 Feito em português simples, sem anúncio, sem rastreio e sem navegador embutido pesando na memória.
 
-> ⚠️ **Em desenvolvimento.** A versão 5.2.0 traz a logozinha própria (o Z verde no arquivo, na barra de tarefas, no atalho e na janela) e duas versões para baixar: portátil e instalável. A 5.1.1 arrumou a limpeza depois de atualizar e o erro 404 das versões antigas. A 5.1.0 trouxe aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine).
+> ⚠️ **Em desenvolvimento.** A versão 5.3.0 traz loja de mods/texturas/shaders completa (categorias, foto e descrição, atualizar instalados), OptiFine e Forge detectados sozinhos na pasta Downloads depois do download oficial, e dados da versão instalável no `%AppData%\ZIMPlay`. A 5.2.0 trouxe a logozinha própria (o Z verde no arquivo, na barra de tarefas, no atalho e na janela) e duas versões para baixar: portátil e instalável. A 5.1.1 arrumou a limpeza depois de atualizar e o erro 404 das versões antigas. A 5.1.0 trouxe aba de Configurações, todas as versões do Minecraft na lista e aba de Carregadores (Fabric, Quilt, Forge, NeoForge e OptiFine).
 > O login oficial com conta Microsoft está pronto no código, mas aguarda a aprovação da Mojang para o aplicativo do ZIM Play — sua senha nunca passa pelo launcher.
 
 ## Por que ele existe
@@ -19,7 +19,8 @@ Num PC com 4 GB de RAM, cada mega conta. O ZIM Play é o contrário:
 - 🪟 **Windows 7, 8, 10 e 11** — programa nativo leve (C# WinForms), nada de Electron
 - ☕ **Java automático** — baixa o Java certo pra cada versão, você não instala nada na mão
 - 🕹️ **Todas as versões** — as leves (1.16.5, 1.12.2 e 1.8.9) na frente, e a lista completa da Mojang logo depois, com snapshots opcionais
-- 🧩 **Carregadores** — Fabric, Quilt e NeoForge de um clique; Forge e OptiFine pela página oficial deles, instalados aqui sem redistribuir
+- 🧩 **Carregadores** — Fabric, Quilt e NeoForge de um clique; Forge e OptiFine pela página oficial deles (regra deles), com o ZIM Play percebendo o arquivo na pasta Downloads e instalando sozinho, sem redistribuir
+- 🛍️ **Loja completa** — mods, texturas e shaders do Modrinth com categoria, foto, descrição, dependências, aviso de peso e botão de atualizar tudo que já instalou
 - ⚙️ **Configurações de verdade** — memória, Java, pasta do jogo, papel de fundo, sons e atualização
 - 🔒 **Download só da fonte oficial** — jogo direto da Mojang, com conferência de arquivo (SHA-1)
 - 🇧🇷 **Tudo em português simples**, com botão **JOGAR** gigante
@@ -54,9 +55,11 @@ Levou a pasta, levou tudo.
 3. Ele cria atalho na área de trabalho e no menu Iniciar, e deixa o
    **Desinstalar ZIM Play** pronto na pasta e no Painel de Controle
 
-Na versão instalável, mundos, contas e ajustes ficam guardados na sua
-pasta de usuário, separados do programa: atualizar ou desinstalar não
-apaga nada, a não ser que você marque a opção de apagar tudo.
+Na versão instalável, mundos, contas e ajustes ficam guardados no
+`%AppData%\ZIMPlay`, o lugar de sempre dos programas no Windows,
+separados do programa: atualizar ou desinstalar não apaga nada, a não
+ser que você marque a opção de apagar tudo. Na portátil, os dados
+ficam do lado do programa.
 
 ## Etapas
 

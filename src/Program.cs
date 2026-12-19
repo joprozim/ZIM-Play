@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.2.1.0")]
-[assembly: AssemblyFileVersion("5.2.1.0")]
+[assembly: AssemblyVersion("5.3.0.0")]
+[assembly: AssemblyFileVersion("5.3.0.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.2.1";
+        public const string VersaoLauncher = "5.3.0";
         [STAThread]
         static void Main(string[] args)
         {
@@ -1377,37 +1377,302 @@ namespace ZimPlay
     }
 
     // ---------- loja de mods (Modrinth, fonte oficial dos mods) ----------
+    // Loja completa: busca com categoria e ordem, detalhes com foto e
+    // descricao, dependencias, aviso de peso, compatibilidade com a
+    // versao e o carregador da instancia, lista do que ja tem e
+    // atualizacao dos instalados. So fonte oficial (Modrinth).
     static class Modrinth
     {
         public class Resultado
         {
-            public string Slug, Titulo, Descricao, Tipo;
+            public string Slug, Titulo, Descricao, Tipo, Autor, Categorias, IconeUrl, Corpo;
+            public long Downloads, Seguidores;
             public override string ToString()
             {
-                return Titulo + "  -  " + (Descricao.Length > 90 ? Descricao.Substring(0, 90) + "..." : Descricao);
+                string desc = Descricao == null ? "" : Descricao;
+                return Titulo + "  -  " +
+                    (desc.Length > 72 ? desc.Substring(0, 72) + "..." : desc);
             }
         }
+        public class VersaoProjeto
+        {
+            public string Id, Numero, Arquivo, Url, Sha1;
+            public long Tamanho;
+            public ArrayList Dependencias = new ArrayList();
+        }
+        public class ItemInstalado
+        {
+            public string Slug, Titulo, Tipo, Arquivo, VersaoId, NumeroVersao;
+        }
+
         public static List<Resultado> Buscar(string texto, string tipo, string versaoMc, string loader)
         {
-            string categoria = loader == "fabric" || loader == "quilt" || loader == "forge" ||
+            return Buscar(texto, tipo, versaoMc, loader, null, "relevance");
+        }
+        public static List<Resultado> Buscar(string texto, string tipo, string versaoMc,
+            string loader, string categoria, string ordem)
+        {
+            string carregador = loader == "fabric" || loader == "quilt" || loader == "forge" ||
                 loader == "neoforge" ? loader : null;
             string facets = "[[\"project_type:" + tipo + "\"],[\"versions:" + versaoMc + "\"]" +
-                (tipo == "mod" && categoria != null ? ",[\"categories:" + categoria + "\"]" : "") + "]";
-            string url = "https://api.modrinth.com/v2/search?limit=25&query=" +
-                Uri.EscapeDataString(texto) + "&facets=" + Uri.EscapeDataString(facets);
+                (tipo == "mod" && carregador != null ? ",[\"categories:" + carregador + "\"]" : "") +
+                (!string.IsNullOrEmpty(categoria) && categoria != carregador
+                    ? ",[\"categories:" + categoria + "\"]" : "") + "]";
+            if (ordem != "downloads" && ordem != "follows" && ordem != "newest" &&
+                ordem != "updated") ordem = "relevance";
+            string url = "https://api.modrinth.com/v2/search?limit=40&index=" + ordem +
+                "&query=" + Uri.EscapeDataString(texto ?? "") +
+                "&facets=" + Uri.EscapeDataString(facets);
             Dictionary<string, object> resp = J.Ler(Rede.BaixarTexto(url));
             List<Resultado> lista = new List<Resultado>();
             foreach (object item in J.Lista(J.Pegar(resp, "hits")))
             {
                 Dictionary<string, object> h = J.Obj(item);
-                lista.Add(new Resultado {
+                Resultado r = new Resultado {
                     Slug = J.Txt(h, "slug") ?? J.Txt(h, "project_id"),
                     Titulo = J.Txt(h, "title") ?? "?",
                     Descricao = J.Txt(h, "description") ?? "",
+                    Autor = J.Txt(h, "author") ?? "",
                     Tipo = tipo
-                });
+                };
+                long.TryParse((J.Pegar(h, "downloads") ?? "0").ToString(), out r.Downloads);
+                long.TryParse((J.Pegar(h, "follows") ?? "0").ToString(), out r.Seguidores);
+                List<string> cats = new List<string>();
+                foreach (object c in J.Lista(J.Pegar(h, "categories")))
+                    if (c != null && c.ToString() != carregador) cats.Add(TraduzirCategoria(c.ToString()));
+                r.Categorias = string.Join(", ", cats.ToArray());
+                lista.Add(r);
             }
             return lista;
+        }
+
+        public static string TraduzirCategoria(string c)
+        {
+            switch (c)
+            {
+                case "optimization": return "otimização/FPS";
+                case "utility": return "utilidade";
+                case "adventure": return "aventura";
+                case "magic": return "magia";
+                case "technology": return "tecnologia";
+                case "food": return "comida";
+                case "decoration": return "decoração";
+                case "economy": return "economia";
+                case "equipment": return "equipamento";
+                case "game-mechanics": return "mecânicas";
+                case "library": return "biblioteca";
+                case "management": return "gerenciamento";
+                case "minigame": return "minijogo";
+                case "mobs": return "bichos";
+                case "social": return "social";
+                case "storage": return "armazenamento";
+                case "transportation": return "transporte";
+                case "worldgen": return "mundo novo";
+                case "realistic": return "realista";
+                case "cartoon": return "desenho";
+                case "vanilla-like": return "estilo original";
+                case "pbr": return "brilho realista";
+                case "atmosphere": return "clima";
+                default: return c;
+            }
+        }
+
+        // Detalhes do projeto: foto (icone), descricao completa e numeros.
+        // A foto so entra se for PNG/JPG (o Windows 7 nao abre WebP).
+        public static Resultado Detalhes(string slug, string tipo)
+        {
+            string url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(slug);
+            Dictionary<string, object> h = J.Ler(Rede.BaixarTexto(url));
+            Resultado r = new Resultado {
+                Slug = J.Txt(h, "slug") ?? slug,
+                Titulo = J.Txt(h, "title") ?? slug,
+                Descricao = J.Txt(h, "description") ?? "",
+                Tipo = tipo,
+                IconeUrl = J.Txt(h, "raw_icon_url") ?? J.Txt(h, "icon_url")
+            };
+            long.TryParse((J.Pegar(h, "downloads") ?? "0").ToString(), out r.Downloads);
+            long.TryParse((J.Pegar(h, "followers") ?? "0").ToString(), out r.Seguidores);
+            List<string> cats = new List<string>();
+            foreach (object c in J.Lista(J.Pegar(h, "categories")))
+                if (c != null) cats.Add(TraduzirCategoria(c.ToString()));
+            r.Categorias = string.Join(", ", cats.ToArray());
+            string corpo = J.Txt(h, "body") ?? "";
+            // Limpa o markdown mais comum, sem tentar ser um navegador.
+            corpo = corpo.Replace("#", "").Replace("*", "").Replace("`", "");
+            if (corpo.Length > 2600) corpo = corpo.Substring(0, 2600) + "...";
+            r.Corpo = corpo.Trim();
+            if (r.IconeUrl != null &&
+                !(r.IconeUrl.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                  r.IconeUrl.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                  r.IconeUrl.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+                r.IconeUrl = null;
+            return r;
+        }
+
+        // A versao certa do projeto para esta versao do jogo e carregador.
+        public static VersaoProjeto VersaoCerta(string slug, string tipo,
+            string versaoMc, string loader)
+        {
+            string url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(slug) +
+                "/version?game_versions=" + Uri.EscapeDataString("[\"" + versaoMc + "\"]") +
+                (tipo == "mod" && loader != null && loader != "vanilla" && loader != "optifine"
+                    ? "&loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") : "");
+            ArrayList versoes = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(url)));
+            if (versoes.Count == 0)
+                throw new Exception("não achei " + slug + " para o Minecraft " + versaoMc +
+                    (tipo == "mod" ? " com " + loader : "") + ".");
+            Dictionary<string, object> escolhida = null;
+            foreach (object item in versoes)
+            {
+                Dictionary<string, object> v = J.Obj(item);
+                if (J.Txt(v, "version_type") == "release") { escolhida = v; break; }
+                if (escolhida == null) escolhida = v;
+            }
+            VersaoProjeto vp = new VersaoProjeto {
+                Id = J.Txt(escolhida, "id"),
+                Numero = J.Txt(escolhida, "version_number") ?? "",
+                Dependencias = J.Lista(J.Pegar(escolhida, "dependencies"))
+            };
+            foreach (object fObj in J.Lista(J.Pegar(escolhida, "files")))
+            {
+                Dictionary<string, object> f = J.Obj(fObj);
+                object principal = J.Pegar(f, "primary");
+                bool ePrincipal = principal != null &&
+                    principal.ToString().ToLowerInvariant() == "true";
+                if (vp.Arquivo == null || ePrincipal)
+                {
+                    vp.Arquivo = J.Txt(f, "filename");
+                    vp.Url = J.Txt(f, "url");
+                    long.TryParse((J.Pegar(f, "size") ?? "0").ToString(), out vp.Tamanho);
+                    vp.Sha1 = J.Txt(J.Obj(J.Pegar(f, "hashes")), "sha1");
+                    if (ePrincipal) break;
+                }
+            }
+            if (vp.Arquivo == null)
+                throw new Exception(slug + " não tem arquivo para baixar.");
+            return vp;
+        }
+
+        // ---------- registro do que a loja instalou (para atualizar depois) ----------
+        static string CaminhoRegistro(string pastaInstancia)
+        {
+            return Path.Combine(pastaInstancia, "zimplay-loja.json");
+        }
+        public static List<ItemInstalado> LerRegistro(string pastaInstancia)
+        {
+            List<ItemInstalado> itens = new List<ItemInstalado>();
+            try
+            {
+                string caminho = CaminhoRegistro(pastaInstancia);
+                if (!File.Exists(caminho)) return itens;
+                foreach (object o in J.Lista(J.Ser.DeserializeObject(
+                    File.ReadAllText(caminho, Encoding.UTF8))))
+                {
+                    Dictionary<string, object> d = J.Obj(o);
+                    itens.Add(new ItemInstalado {
+                        Slug = J.Txt(d, "slug"), Titulo = J.Txt(d, "titulo"),
+                        Tipo = J.Txt(d, "tipo"), Arquivo = J.Txt(d, "arquivo"),
+                        VersaoId = J.Txt(d, "versaoId"),
+                        NumeroVersao = J.Txt(d, "numeroVersao")
+                    });
+                }
+            }
+            catch { }
+            return itens;
+        }
+        static void GravarRegistro(string pastaInstancia, List<ItemInstalado> itens)
+        {
+            try
+            {
+                List<Dictionary<string, object>> dados = new List<Dictionary<string, object>>();
+                foreach (ItemInstalado i in itens)
+                {
+                    Dictionary<string, object> d = new Dictionary<string, object>();
+                    d["slug"] = i.Slug; d["titulo"] = i.Titulo; d["tipo"] = i.Tipo;
+                    d["arquivo"] = i.Arquivo; d["versaoId"] = i.VersaoId;
+                    d["numeroVersao"] = i.NumeroVersao;
+                    dados.Add(d);
+                }
+                Directory.CreateDirectory(pastaInstancia);
+                File.WriteAllText(CaminhoRegistro(pastaInstancia),
+                    J.Ser.Serialize(dados), Encoding.UTF8);
+            }
+            catch { }
+        }
+        static void Registrar(string pastaDestino, ItemInstalado novo)
+        {
+            string pastaInstancia = Path.GetDirectoryName(pastaDestino);
+            if (string.IsNullOrEmpty(pastaInstancia)) return;
+            List<ItemInstalado> itens = LerRegistro(pastaInstancia);
+            itens.RemoveAll(delegate(ItemInstalado i) {
+                return string.Equals(i.Slug, novo.Slug, StringComparison.OrdinalIgnoreCase) &&
+                       i.Tipo == novo.Tipo;
+            });
+            itens.Add(novo);
+            GravarRegistro(pastaInstancia, itens);
+        }
+        public static void DefinirTitulo(string pastaInstancia, string slug, string titulo)
+        {
+            List<ItemInstalado> itens = LerRegistro(pastaInstancia);
+            bool mudou = false;
+            foreach (ItemInstalado i in itens)
+                if (string.Equals(i.Slug, slug, StringComparison.OrdinalIgnoreCase))
+                { i.Titulo = titulo; mudou = true; }
+            if (mudou) GravarRegistro(pastaInstancia, itens);
+        }
+        public static ItemInstalado JaTem(string pastaInstancia, string slug)
+        {
+            foreach (ItemInstalado i in LerRegistro(pastaInstancia))
+                if (string.Equals(i.Slug, slug, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            return null;
+        }
+        public static string PastaDoTipo(string pastaInstancia, string tipo)
+        {
+            return Path.Combine(pastaInstancia,
+                tipo == "mod" ? "mods" :
+                tipo == "resourcepack" ? "resourcepacks" : "shaderpacks");
+        }
+
+        // Atualiza tudo que a loja instalou nesta instancia. Devolve um
+        // resumo em portugues. Arquivo antigo sai, mundos nao sao tocados.
+        public static string AtualizarInstalados(string pastaInstancia, string versaoMc,
+            string loader, Action<string, int> avisar)
+        {
+            List<ItemInstalado> itens = LerRegistro(pastaInstancia);
+            if (itens.Count == 0)
+                return "Nada instalado pela loja ainda nesta instância. " +
+                       "Instale um mod, textura ou shader e ele entra na lista para atualizar.";
+            int atualizados = 0, emDia = 0;
+            List<string> nomes = new List<string>();
+            foreach (ItemInstalado item in itens)
+            {
+                string pasta = PastaDoTipo(pastaInstancia, item.Tipo);
+                avisar("Conferindo " + (item.Titulo ?? item.Slug) + "...", 30);
+                VersaoProjeto nova = VersaoCerta(item.Slug, item.Tipo, versaoMc, loader);
+                string arquivoAtual = Path.Combine(pasta, item.Arquivo ?? "");
+                if (nova.Id == item.VersaoId && File.Exists(arquivoAtual))
+                {
+                    emDia++;
+                    continue;
+                }
+                string arquivoAntigo = item.Arquivo;
+                Instalar(item.Slug, item.Tipo, versaoMc, pasta, avisar, loader);
+                if (!string.IsNullOrEmpty(arquivoAntigo) &&
+                    !string.Equals(arquivoAntigo, nova.Arquivo,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(Path.Combine(pasta, arquivoAntigo)); } catch { }
+                }
+                atualizados++;
+                nomes.Add((item.Titulo ?? item.Slug) + " " + nova.Numero);
+            }
+            if (atualizados == 0)
+                return "Tudo em dia! " + emDia + " item(ns) da loja já estão na versão mais nova " +
+                       "para o Minecraft " + versaoMc + ".";
+            return "Atualizei " + atualizados + " item(ns): " +
+                   string.Join(", ", nomes.ToArray()) +
+                   (emDia > 0 ? ". Outros " + emDia + " já estavam em dia." : ".");
         }
 
         // Instala a versao certa do projeto e as dependencias obrigatorias.
@@ -1427,23 +1692,9 @@ namespace ZimPlay
             string pastaDestino, Action<string, int> avisar, HashSet<string> feitos, string loader)
         {
             if (!feitos.Add(slug)) return "";
-            string url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(slug) +
-                "/version?game_versions=" + Uri.EscapeDataString("[\"" + versaoMc + "\"]") +
-                (tipo == "mod" && loader != null && loader != "vanilla" && loader != "optifine"
-                    ? "&loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") : "");
-            ArrayList versoes = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(url)));
-            if (versoes.Count == 0)
-                throw new Exception("não achei " + slug + " para o Minecraft " + versaoMc +
-                    (tipo == "mod" ? " com " + loader : "") + ".");
-            Dictionary<string, object> escolhida = null;
-            foreach (object item in versoes)
-            {
-                Dictionary<string, object> v = J.Obj(item);
-                if (J.Txt(v, "version_type") == "release") { escolhida = v; break; }
-                if (escolhida == null) escolhida = v;
-            }
+            VersaoProjeto vp = VersaoCerta(slug, tipo, versaoMc, loader);
             // dependencias obrigatorias primeiro
-            foreach (object depObj in J.Lista(J.Pegar(escolhida, "dependencies")))
+            foreach (object depObj in vp.Dependencias)
             {
                 Dictionary<string, object> dep = J.Obj(depObj);
                 if (J.Txt(dep, "dependency_type") != "required") continue;
@@ -1454,45 +1705,40 @@ namespace ZimPlay
                     catch { /* dependencia opcional na pratica: segue sem travar */ }
                 }
             }
-            Dictionary<string, object> arquivo = null;
-            foreach (object fObj in J.Lista(J.Pegar(escolhida, "files")))
-            {
-                Dictionary<string, object> f = J.Obj(fObj);
-                object principal = J.Pegar(f, "primary");
-                if (principal != null && principal.ToString().ToLowerInvariant() == "true")
-                { arquivo = f; break; }
-                if (arquivo == null) arquivo = f;
-            }
-            if (arquivo == null) throw new Exception(slug + " não tem arquivo para baixar.");
-            string nomeArquivo = J.Txt(arquivo, "filename");
-            string endereco = J.Txt(arquivo, "url");
-            long tamanho = 0;
-            object tamObj = J.Pegar(arquivo, "size");
-            if (tamObj != null) long.TryParse(tamObj.ToString(), out tamanho);
-            string sha1 = J.Txt(J.Obj(J.Pegar(arquivo, "hashes")), "sha1");
             Directory.CreateDirectory(pastaDestino);
-            string destino = Path.Combine(pastaDestino, nomeArquivo);
-            avisar("Baixando " + nomeArquivo + " (" + Arquivos.TamanhoBonito(tamanho) +
-                ", " + Peso(tamanho) + ") do Modrinth...", 60);
-            if (!File.Exists(destino) || (sha1 != null && Rede.Sha1(destino) != sha1))
+            string destino = Path.Combine(pastaDestino, vp.Arquivo);
+            avisar("Baixando " + vp.Arquivo + " (" + Arquivos.TamanhoBonito(vp.Tamanho) +
+                ", " + Peso(vp.Tamanho) + ") do Modrinth...", 60);
+            if (!File.Exists(destino) || (vp.Sha1 != null && Rede.Sha1(destino) != vp.Sha1))
             {
                 string tmp = destino + ".baixando";
-                Rede.BaixarArquivo(endereco, tmp);
-                if (sha1 != null && Rede.Sha1(tmp) != sha1)
+                Rede.BaixarArquivo(vp.Url, tmp);
+                if (vp.Sha1 != null && Rede.Sha1(tmp) != vp.Sha1)
                 {
                     File.Delete(tmp);
-                    throw new Exception(nomeArquivo + " veio quebrado no download. Tente de novo.");
+                    throw new Exception(vp.Arquivo + " veio quebrado no download. Tente de novo.");
                 }
                 if (File.Exists(destino)) File.Delete(destino);
                 File.Move(tmp, destino);
             }
-            return nomeArquivo + " (" + Arquivos.TamanhoBonito(tamanho) + ", " + Peso(tamanho) + ")";
+            Registrar(pastaDestino, new ItemInstalado {
+                Slug = slug, Titulo = slug, Tipo = tipo, Arquivo = vp.Arquivo,
+                VersaoId = vp.Id, NumeroVersao = vp.Numero
+            });
+            return vp.Arquivo + " (" + Arquivos.TamanhoBonito(vp.Tamanho) + ", " +
+                   Peso(vp.Tamanho) + ")";
         }
         public static string Peso(long bytes)
         {
             if (bytes < 2 * 1024 * 1024) return "leve";
             if (bytes < 15 * 1024 * 1024) return "médio";
             return "pesado, pode cair o FPS";
+        }
+        public static string NumeroBonito(long n)
+        {
+            if (n >= 1000000) return (n / 1000000.0).ToString("0.0").Replace(".", ",") + " milhões";
+            if (n >= 1000) return (n / 1000.0).ToString("0.0").Replace(".", ",") + " mil";
+            return n.ToString();
         }
     }
 
@@ -1987,20 +2233,32 @@ namespace ZimPlay
             // ou desinstalar nao apaga nada. Na portatil (marca
             // "zimplay-portatil.txt" ou nenhuma marca), os dados ficam do
             // lado do programa: levou a pasta, levou tudo.
+            bool instalado = File.Exists(
+                Path.Combine(baseDir, "zimplay-instalado.txt"));
             try
             {
-                if (File.Exists(Path.Combine(baseDir, "zimplay-instalado.txt")))
+                if (instalado)
                 {
-                    string dadosUsuario = Path.Combine(
-                        Environment.GetFolderPath(
-                            Environment.SpecialFolder.ApplicationData),
-                        "ZIMPlay-dados");
-                    // Primeira abertura depois de instalar por cima de uma
-                    // pasta antiga: traz os dados que estavam do lado.
-                    if (!Directory.Exists(dadosUsuario) &&
-                        Directory.Exists(raiz))
+                    // Instalavel: dados no lugar de sempre do Windows,
+                    // %AppData%\ZIMPlay (mundos, contas e ajustes), igual
+                    // aos outros programas. Portatil: do lado do programa.
+                    string appData = Environment.GetFolderPath(
+                        Environment.SpecialFolder.ApplicationData);
+                    string dadosUsuario = Path.Combine(appData, "ZIMPlay");
+                    if (!Directory.Exists(dadosUsuario))
                     {
-                        try { Arquivos.CopiarPasta(raiz, dadosUsuario, null); } catch { }
+                        // Migra sem apagar nada: primeiro da pasta antiga
+                        // %AppData%\ZIMPlay-dados, senao da pasta do lado
+                        // do programa. Copia, nao move: o antigo fica la.
+                        string antigaAppData = Path.Combine(appData, "ZIMPlay-dados");
+                        string origem = Directory.Exists(antigaAppData)
+                            ? antigaAppData
+                            : (Directory.Exists(raiz) ? raiz : null);
+                        if (origem != null)
+                        {
+                            try { Arquivos.CopiarPasta(origem, dadosUsuario, null); }
+                            catch { }
+                        }
                     }
                     raiz = dadosUsuario;
                 }
@@ -2021,7 +2279,7 @@ namespace ZimPlay
             catch
             {
                 raiz = Path.Combine(Environment.GetFolderPath(
-                    Environment.SpecialFolder.ApplicationData), "ZIMPlay-dados");
+                    Environment.SpecialFolder.ApplicationData), "ZIMPlay");
                 Directory.CreateDirectory(raiz);
             }
             caminhoConfig = Path.Combine(raiz, "zimplay.json");
@@ -2064,7 +2322,7 @@ namespace ZimPlay
 
             Nav(barraLateral, "Jogar", 104, true, delegate { });
             Nav(barraLateral, "Carregadores", 160, false, delegate { Carregadores(); });
-            Nav(barraLateral, "Loja de mods", 216, false, delegate { LojaMods(); });
+            Nav(barraLateral, "Loja de mods e mais", 216, false, delegate { LojaMods(); });
             Nav(barraLateral, "Mods e reparo", 272, false, delegate { ModsEReparo(); });
             Nav(barraLateral, "Configurações", 328, false, delegate { Configuracoes(); });
 
@@ -3425,53 +3683,171 @@ namespace ZimPlay
         {
             SomClique();
             Instancia instancia = InstanciaAtual();
-            using (Form f = new Form {
-                Text = "Loja de mods do ZIM Play (Modrinth)",
-                Width = 720, Height = 560,
-                StartPosition = FormStartPosition.CenterParent,
-                BackColor = FundoEscuro, ForeColor = Color.White,
-                Font = new Font("Segoe UI", 11F) })
+            string pastaInstancia = PastaDaInstancia(instancia);
+            using (Form f = JanelaAba("Loja de mods do ZIM Play", 1040, 700))
             {
-                Label aviso = new Label {
-                    Text = "Procurando para Minecraft " + instancia.Versao +
-                        (instancia.Loader == "vanilla" || instancia.Loader == "optifine" ? " (escolha um carregador na aba Carregadores para mods)" : " com " + NomeLoader(instancia.Loader)) +
-                        ". Só fonte oficial, com conferência de arquivo.",
-                    Left = 16, Top = 12, Width = 680, Height = 28 };
-                ComboBox tipo = new ComboBox {
-                    Left = 16, Top = 46, Width = 170,
-                    DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 12F) };
-                tipo.Items.AddRange(new object[] { "Mod", "Textura", "Shader" });
-                tipo.SelectedIndex = 0;
-                TextBox busca = new TextBox { Left = 196, Top = 46, Width = 330, Font = new Font("Segoe UI", 12F) };
-                Button procurar = new Button { Text = "Procurar", Left = 536, Top = 44, Width = 110, Height = 34 };
-                ListBox lista = new ListBox {
-                    Left = 16, Top = 92, Width = 680, Height = 340,
-                    Font = new Font("Segoe UI", 11F),
-                    BackColor = Color.FromArgb(16, 28, 48), ForeColor = Color.White };
-                Button instalar = new Button { Text = "Instalar o escolhido", Left = 416, Top = 444, Width = 190, Height = 38, Enabled = false };
-                Button fechar = new Button { Text = "Fechar", Left = 616, Top = 444, Width = 90, Height = 38, DialogResult = DialogResult.Cancel };
-                Label estado = new Label { Text = "Digite o nome e aperte Procurar. Ex.: sodium, mapa, mochila",
-                    Left = 16, Top = 490, Width = 680, Height = 28, ForeColor = TextoFraco };
-                List<Modrinth.Resultado> resultados = new List<Modrinth.Resultado>();
+                TituloAba(f, "Loja de mods, texturas e shaders",
+                    "Para Minecraft " + instancia.Versao +
+                    (instancia.Loader == "vanilla" || instancia.Loader == "optifine"
+                        ? " (mod precisa de carregador: escolha na aba Carregadores)"
+                        : " com " + NomeLoader(instancia.Loader)) +
+                    ", instância " + instancia.Nome +
+                    ". Só fonte oficial (Modrinth), com conferência de arquivo e dependências junto.");
+                // filtros
+                ComboBox tipo = CaixaLoja(f, 24, 104, 150,
+                    new string[] { "Mods", "Texturas", "Shaders" });
+                ComboBox categoria = new ComboBox {
+                    Left = 184, Top = 104, Width = 190, Height = 34,
+                    DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11F),
+                    BackColor = Tema.Campo, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+                f.Controls.Add(categoria);
+                ComboBox ordem = CaixaLoja(f, 384, 104, 190,
+                    new string[] { "Mais relevantes", "Mais baixados", "Mais seguidos",
+                                   "Mais novos", "Atualizados há pouco" });
+                TextBox busca = new TextBox {
+                    Left = 584, Top = 104, Width = 280, Height = 34,
+                    Font = new Font("Segoe UI", 12F),
+                    BackColor = Tema.Campo, ForeColor = Color.White };
+                f.Controls.Add(busca);
+                BotaoZim procurar = BotaoAba(f, "Procurar", 874, 102, 142, 38, true, null);
+                procurar.Anchor = AnchorStyles.Right | AnchorStyles.Top;
 
-                procurar.Click += delegate {
-                    string tipoApi = tipo.SelectedIndex == 0 ? "mod" :
+                ListBox lista = new ListBox {
+                    Left = 24, Top = 154, Width = 560, Height = 400,
+                    Font = new Font("Segoe UI", 11F), ItemHeight = 26,
+                    BackColor = Tema.Campo, ForeColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Bottom };
+                f.Controls.Add(lista);
+
+                // detalhes do escolhido
+                PainelCartao detalhe = new PainelCartao {
+                    Left = 600, Top = 154, Width = 416, Height = 400,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right |
+                             AnchorStyles.Top | AnchorStyles.Bottom };
+                f.Controls.Add(detalhe);
+                PictureBox foto = new PictureBox {
+                    Left = 18, Top = 16, Width = 84, Height = 84,
+                    SizeMode = PictureBoxSizeMode.Zoom,
+                    BackColor = Tema.Campo };
+                detalhe.Controls.Add(foto);
+                Label nomeDetalhe = new Label {
+                    Text = "Escolha um da lista", Left = 114, Top = 16, Width = 284, Height = 56,
+                    Font = new Font("Segoe UI", 15F, FontStyle.Bold), ForeColor = Color.White,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
+                detalhe.Controls.Add(nomeDetalhe);
+                Label numeros = new Label {
+                    Text = "A foto, a descrição e os números aparecem aqui.",
+                    Left = 114, Top = 72, Width = 284, Height = 44,
+                    Font = new Font("Segoe UI", 10F), ForeColor = TextoFraco,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
+                detalhe.Controls.Add(numeros);
+                TextBox textoDetalhe = new TextBox {
+                    Left = 18, Top = 112, Width = 380, Height = 210, Multiline = true,
+                    ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                    Font = new Font("Segoe UI", 10.5f),
+                    BackColor = Tema.Campo, ForeColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right |
+                             AnchorStyles.Top | AnchorStyles.Bottom };
+                detalhe.Controls.Add(textoDetalhe);
+                BotaoZim instalar = BotaoAba(detalhe, "Instalar", 18, 334, 220, 44, true, null);
+                instalar.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+                instalar.Enabled = false;
+                BotaoZim verSite = BotaoAba(detalhe, "Ver no Modrinth", 248, 334, 150, 44, false, null);
+                verSite.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+                verSite.Enabled = false;
+
+                Label estado = new Label {
+                    Text = "Carregando os mais baixados para a sua versão...",
+                    Left = 24, Top = 566, Width = 700, Height = 52,
+                    ForeColor = TextoFraco, Font = new Font("Segoe UI", 10.5f),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
+                f.Controls.Add(estado);
+                BotaoZim atualizarInstalados = BotaoAba(f,
+                    "Atualizar instalados", 600, 570, 230, 44, false, null);
+                atualizarInstalados.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+                BotaoZim fechar = BotaoAba(f, "Fechar", 844, 570, 172, 44, false,
+                    delegate { f.Close(); });
+                fechar.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
+                Label jaTem = new Label {
+                    Left = 24, Top = 622, Width = 992, Height = 56,
+                    ForeColor = Tema.Verde, Font = new Font("Segoe UI", 10F),
+                    Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
+                f.Controls.Add(jaTem);
+
+                List<Modrinth.Resultado> resultados = new List<Modrinth.Resultado>();
+                string[][] categoriasPorTipo = new string[][] {
+                    new string[] { "", "optimization", "utility", "adventure", "magic",
+                        "technology", "food", "decoration", "equipment", "mobs",
+                        "storage", "transportation", "worldgen", "social" },
+                    new string[] { "", "realistic", "cartoon", "vanilla-like", "decoration",
+                        "utility", "atmosphere" },
+                    new string[] { "", "realistic", "cartoon", "vanilla-like", "atmosphere", "pbr" }
+                };
+                Action encherCategorias = delegate {
+                    categoria.Items.Clear();
+                    categoria.Items.Add("Todas as categorias");
+                    string[] cats = categoriasPorTipo[tipo.SelectedIndex];
+                    for (int i = 1; i < cats.Length; i++)
+                        categoria.Items.Add(Modrinth.TraduzirCategoria(cats[i]));
+                    categoria.SelectedIndex = 0;
+                };
+                Action mostrarInstalados = delegate {
+                    List<Modrinth.ItemInstalado> itens =
+                        Modrinth.LerRegistro(pastaInstancia);
+                    if (itens.Count == 0)
+                    {
+                        jaTem.Text = "Nesta instância, a loja ainda não instalou nada.";
+                        return;
+                    }
+                    List<string> nomes = new List<string>();
+                    foreach (Modrinth.ItemInstalado i in itens)
+                        nomes.Add((i.Titulo ?? i.Slug) +
+                            (string.IsNullOrEmpty(i.NumeroVersao) ? "" : " " + i.NumeroVersao));
+                    jaTem.Text = "Já instalado pela loja nesta instância (" + itens.Count +
+                        "): " + string.Join(", ", nomes.ToArray());
+                };
+                encherCategorias();
+                mostrarInstalados();
+                tipo.SelectedIndexChanged += delegate { encherCategorias(); };
+
+                Func<string> tipoApi = delegate {
+                    return tipo.SelectedIndex == 0 ? "mod" :
                         (tipo.SelectedIndex == 1 ? "resourcepack" : "shader");
-                    estado.Text = "Procurando no Modrinth...";
+                };
+                Action procurarAgora = null;
+                procurarAgora = delegate {
+                    string t = tipoApi();
+                    string cat = categoria.SelectedIndex <= 0 ? null :
+                        categoriasPorTipo[tipo.SelectedIndex][categoria.SelectedIndex];
+                    string[] ordens = new string[] { "relevance", "downloads",
+                        "follows", "newest", "updated" };
+                    string ord = ordens[Math.Max(0, ordem.SelectedIndex)];
+                    string textoBusca = busca.Text.Trim();
+                    estado.Text = "Procurando no Modrinth só o que combina com Minecraft " +
+                        instancia.Versao + "...";
                     procurar.Enabled = false;
                     Thread th = new Thread((ThreadStart)delegate {
                         try
                         {
-                            List<Modrinth.Resultado> achados =
-                                Modrinth.Buscar(busca.Text.Trim(), tipoApi, instancia.Versao, instancia.Loader);
+                            List<Modrinth.Resultado> achados = Modrinth.Buscar(
+                                textoBusca, t, instancia.Versao, instancia.Loader, cat, ord);
                             f.BeginInvoke((MethodInvoker)delegate {
                                 resultados = achados;
                                 lista.Items.Clear();
-                                foreach (Modrinth.Resultado r in achados) lista.Items.Add(r);
+                                foreach (Modrinth.Resultado r in achados)
+                                {
+                                    Modrinth.ItemInstalado tem =
+                                        Modrinth.JaTem(pastaInstancia, r.Slug);
+                                    lista.Items.Add((tem != null ? "✔ " : "") + r.ToString() +
+                                        "  ·  " + Modrinth.NumeroBonito(r.Downloads) + " downloads");
+                                }
                                 estado.Text = achados.Count == 0
-                                    ? "Nada achado para esta versão. Tente outro nome."
-                                    : achados.Count + " achados. Escolha um e aperte Instalar.";
-                                instalar.Enabled = achados.Count > 0;
+                                    ? "Nada achado para esta versão e carregador. Tente outro nome ou categoria."
+                                    : achados.Count + " achados que combinam com a sua versão. " +
+                                      "Clique num deles para ver foto e descrição.";
+                                if (achados.Count > 0) lista.SelectedIndex = 0;
                                 procurar.Enabled = true;
                             });
                         }
@@ -3486,11 +3862,83 @@ namespace ZimPlay
                     th.IsBackground = true;
                     th.Start();
                 };
+                procurar.Click += delegate { procurarAgora(); };
+                busca.KeyDown += delegate(object sender, KeyEventArgs e) {
+                    if (e.KeyCode == Keys.Enter) { procurarAgora(); e.SuppressKeyPress = true; }
+                };
+
+                lista.SelectedIndexChanged += delegate {
+                    if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count)
+                        return;
+                    Modrinth.Resultado r = resultados[lista.SelectedIndex];
+                    Modrinth.ItemInstalado tem = Modrinth.JaTem(pastaInstancia, r.Slug);
+                    nomeDetalhe.Text = r.Titulo;
+                    numeros.Text =
+                        (string.IsNullOrEmpty(r.Autor) ? "" : "por " + r.Autor + "  ·  ") +
+                        Modrinth.NumeroBonito(r.Downloads) + " downloads\n" +
+                        (string.IsNullOrEmpty(r.Categorias) ? "" : r.Categorias);
+                    textoDetalhe.Text = r.Descricao +
+                        (tem != null
+                            ? "\r\n\r\n✔ Já está nesta instância (" + tem.Arquivo +
+                              "). Instalar de novo atualiza para a versão mais nova."
+                            : "") +
+                        "\r\n\r\nCarregando a descrição completa...";
+                    foto.Image = null;
+                    instalar.Enabled = true;
+                    instalar.Text = tem != null ? "Atualizar / reinstalar" : "Instalar";
+                    verSite.Enabled = true;
+                    string slug = r.Slug;
+                    Thread th = new Thread((ThreadStart)delegate {
+                        try
+                        {
+                            Modrinth.Resultado d = Modrinth.Detalhes(slug, r.Tipo);
+                            Image img = null;
+                            if (!string.IsNullOrEmpty(d.IconeUrl))
+                            {
+                                try
+                                {
+                                    using (WebClient wc = Rede.Novo())
+                                    using (MemoryStream ms = new MemoryStream(
+                                        wc.DownloadData(d.IconeUrl)))
+                                        img = Image.FromStream(ms);
+                                }
+                                catch { }
+                            }
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                if (lista.SelectedIndex < 0 ||
+                                    resultados[lista.SelectedIndex].Slug != slug) return;
+                                if (img != null) foto.Image = img;
+                                numeros.Text = Modrinth.NumeroBonito(d.Downloads) +
+                                    " downloads  ·  " + Modrinth.NumeroBonito(d.Seguidores) +
+                                    " seguidores" +
+                                    (string.IsNullOrEmpty(d.Categorias)
+                                        ? "" : "\n" + d.Categorias);
+                                textoDetalhe.Text = d.Descricao +
+                                    (string.IsNullOrEmpty(d.Corpo)
+                                        ? "" : "\r\n\r\n" + d.Corpo.Replace("\n", "\r\n"));
+                                textoDetalhe.SelectionStart = 0;
+                            });
+                        }
+                        catch { /* detalhe e enfeite: a lista ja funciona sem ele */ }
+                    });
+                    th.IsBackground = true;
+                    th.Start();
+                };
+
+                verSite.Click += delegate {
+                    if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count)
+                        return;
+                    Modrinth.Resultado r = resultados[lista.SelectedIndex];
+                    string caminho = r.Tipo == "mod" ? "mod" :
+                        (r.Tipo == "resourcepack" ? "resourcepack" : "shader");
+                    try { Process.Start("https://modrinth.com/" + caminho + "/" + r.Slug); }
+                    catch { }
+                };
+
                 instalar.Click += delegate {
-                    if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count) return;
+                    if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count)
+                        return;
                     Modrinth.Resultado escolhido = resultados[lista.SelectedIndex];
-                    string pasta = escolhido.Tipo == "mod" ? "mods" :
-                        (escolhido.Tipo == "resourcepack" ? "resourcepacks" : "shaderpacks");
                     if (escolhido.Tipo == "mod" &&
                         (instancia.Loader == "vanilla" || instancia.Loader == "optifine"))
                     {
@@ -3512,9 +3960,10 @@ namespace ZimPlay
                         MessageBox.Show("Shader é pesado e precisa do Iris ou OptiFine para funcionar.\n" +
                             "Em PC fraco pode cair muito o FPS. Vou baixar mesmo assim para a pasta shaderpacks.",
                             "Aviso de peso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    estado.Text = "Instalando " + escolhido.Titulo + "...";
+                    estado.Text = "Instalando " + escolhido.Titulo +
+                        " (com as dependências obrigatórias)...";
                     instalar.Enabled = false;
-                    string destino = Path.Combine(PastaDaInstancia(instancia), pasta);
+                    string destino = Modrinth.PastaDoTipo(pastaInstancia, escolhido.Tipo);
                     Thread th = new Thread((ThreadStart)delegate {
                         try
                         {
@@ -3522,9 +3971,13 @@ namespace ZimPlay
                                 instancia.Versao, destino, delegate(string t, int pct) {
                                     f.BeginInvoke((MethodInvoker)delegate { estado.Text = t; });
                                 }, instancia.Loader);
+                            Modrinth.DefinirTitulo(pastaInstancia,
+                                escolhido.Slug, escolhido.Titulo);
                             f.BeginInvoke((MethodInvoker)delegate {
-                                estado.Text = "Instalado: " + feito;
+                                estado.Text = "Instalado: " + feito +
+                                    ". Aperte JOGAR para usar.";
                                 instalar.Enabled = true;
+                                mostrarInstalados();
                             });
                         }
                         catch (Exception ex)
@@ -3538,11 +3991,52 @@ namespace ZimPlay
                     th.IsBackground = true;
                     th.Start();
                 };
-                f.Controls.AddRange(new Control[] { aviso, tipo, busca, procurar, lista, instalar, fechar, estado });
+
+                atualizarInstalados.Click += delegate {
+                    atualizarInstalados.Enabled = false;
+                    estado.Text = "Conferindo atualização de tudo que a loja instalou...";
+                    Thread th = new Thread((ThreadStart)delegate {
+                        try
+                        {
+                            string resumo = Modrinth.AtualizarInstalados(
+                                pastaInstancia, instancia.Versao, instancia.Loader,
+                                delegate(string t, int pct) {
+                                    f.BeginInvoke((MethodInvoker)delegate { estado.Text = t; });
+                                });
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                estado.Text = resumo;
+                                atualizarInstalados.Enabled = true;
+                                mostrarInstalados();
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                estado.Text = "Não deu para atualizar: " +
+                                    Rede.TraduzirGeral(ex);
+                                atualizarInstalados.Enabled = true;
+                            });
+                        }
+                    });
+                    th.IsBackground = true;
+                    th.Start();
+                };
+
                 f.AcceptButton = procurar;
-                f.CancelButton = fechar;
+                f.Shown += delegate { procurarAgora(); };
                 f.ShowDialog(this);
             }
+        }
+        ComboBox CaixaLoja(Form f, int x, int y, int largura, string[] itens)
+        {
+            ComboBox c = new ComboBox {
+                Left = x, Top = y, Width = largura, Height = 34,
+                DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 11F),
+                BackColor = Tema.Campo, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            c.Items.AddRange(itens);
+            c.SelectedIndex = 0;
+            f.Controls.Add(c);
+            return c;
         }
 
         // ----- janela base bonita para as abas -----
@@ -3605,12 +4099,12 @@ namespace ZimPlay
                       "Parente do Fabric, também leve, aceita quase todo mod de Fabric. Da 1.14 pra frente." },
                     { "forge", "Forge", "Pesado",
                       "O clássico dos mods grandes, existe em quase toda versão (inclusive 1.12.2 e 1.8.9). " +
-                      "Pede baixar o instalador na página oficial dele; aqui você só escolhe o arquivo." },
+                      "Pede baixar o instalador na página oficial dele; o ZIM Play percebe e instala sozinho." },
                     { "neoforge", "NeoForge", "Pesado",
                       "O Forge novo, da 1.20.2 pra frente. Instala de um clique, direto da fonte oficial dele." },
                     { "optifine", "OptiFine", "Leve",
                       "FPS e shaders, com edição Light (a mais leve) em várias versões. " +
-                      "Regra deles: baixar só na página oficial. Aqui você escolhe o arquivo baixado." }
+                      "Regra deles: baixar só na página oficial. O ZIM Play percebe o download sozinho e instala." }
                 };
                 int y = 108;
                 for (int i = 0; i < itens.GetLength(0); i++)
@@ -3653,7 +4147,7 @@ namespace ZimPlay
                 }
                 Label rodape = new Label {
                     Text = "Forge e OptiFine pedem baixar pela página oficial deles (é assim que eles se sustentam). " +
-                           "O ZIM Play abre a página certa, você baixa e escolhe o arquivo aqui — sem redistribuir nada.",
+                           "O ZIM Play abre a página certa, percebe o arquivo na sua pasta Downloads e instala sozinho — sem redistribuir nada.",
                     Left = 26, Top = y + 2, Width = 800, Height = 36, ForeColor = TextoFraco,
                     Font = new Font("Segoe UI", 10F),
                     Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
@@ -3723,40 +4217,226 @@ namespace ZimPlay
             }
             if (loader == "forge")
             {
-                DialogResult r = MessageBox.Show(
+                BaixarOficialDetectando(dono, alvo, "forge", versao,
+                    "https://files.minecraftforge.net/net/minecraftforge/forge/index_" + versao + ".html",
                     "O Forge pede baixar o instalador na página oficial dele " +
-                    "(é o anúncio de lá que sustenta o projeto).\n\n" +
-                    "1. Aperte Sim: abro a página do Forge para o Minecraft " + versao + "\n" +
-                    "2. Baixe o instalador (Installer) da versão recomendada\n" +
-                    "3. Volte aqui e escolha o arquivo baixado\n\n" +
-                    "Já baixou? Aperte Não e escolha o arquivo direto.",
-                    "Forge oficial", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
-                if (r == DialogResult.Cancel) return;
-                if (r == DialogResult.Yes)
-                    try { Process.Start("https://files.minecraftforge.net/net/minecraftforge/forge/index_" + versao + ".html"); } catch { }
-                EscolherInstalador(dono, alvo, "forge");
+                    "(é o anúncio de lá que sustenta o projeto). Por isso abre o site: " +
+                    "não é o ZIM Play enrolando, é a regra deles.");
                 return;
             }
             if (loader == "optifine")
             {
-                DialogResult r = MessageBox.Show(
-                    "O OptiFine não pode ser redistribuído por outros programas: " +
-                    "o download é só na página oficial dele.\n\n" +
-                    "1. Aperte Sim: abro a página oficial de downloads\n" +
-                    "2. Baixe o OptiFine para Minecraft " + versao +
-                    " (se tiver a edição Light, ela é a mais leve)\n" +
-                    "3. Volte aqui e escolha o arquivo baixado\n\n" +
+                BaixarOficialDetectando(dono, alvo, "optifine", versao,
+                    "https://optifine.net/downloads",
+                    "O OptiFine proíbe outros programas de baixar ou redistribuir ele: " +
+                    "o download é só na página oficial dele, é assim que eles se sustentam. " +
+                    "Por isso abre o site. Mas você não precisa caçar pasta nenhuma: " +
+                    "baixe lá e o ZIM Play percebe o arquivo sozinho e instala." +
                     (Motor.VersaoMaiorQue(versao, "1.12.2")
-                        ? "Nesta versão ele funciona junto do Forge: instale o Forge nesta instância também.\n"
-                        : "Na " + versao + " ele funciona sozinho, sem Forge.\n") +
-                    "Já baixou? Aperte Não e escolha o arquivo direto.",
-                    "OptiFine oficial", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
-                if (r == DialogResult.Cancel) return;
-                if (r == DialogResult.Yes)
-                    try { Process.Start("https://optifine.net/downloads"); } catch { }
-                EscolherInstalador(dono, alvo, "optifine");
+                        ? " Nesta versão ele funciona junto do Forge: instale o Forge nesta instância também."
+                        : " Na " + versao + " ele funciona sozinho, sem Forge."));
                 return;
             }
+        }
+
+        // Fluxo oficial sem cacar pasta: abre a pagina oficial, fica de olho
+        // na pasta Downloads (e Area de Trabalho) e, quando o arquivo certo
+        // termina de baixar, instala sozinho. Nada e baixado por fora da
+        // regra do OptiFine/Forge: quem baixa e a pessoa, no site oficial.
+        void BaixarOficialDetectando(Form dono, Instancia alvo, string loader,
+            string versao, string urlOficial, string explicacao)
+        {
+            string nome = loader == "optifine" ? "OptiFine" : "Forge";
+            // Ja baixou antes? Usa direto, sem abrir site de novo.
+            string jaTem = AcharBaixado(loader, versao, DateTime.MinValue);
+            if (jaTem != null &&
+                MessageBox.Show("Achei este arquivo já baixado:\n" + jaTem +
+                    "\n\nQuer usar ele agora, sem baixar de novo?",
+                    nome + " oficial", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question) == DialogResult.Yes)
+            {
+                InstalarArquivoOficial(dono, alvo, loader, jaTem);
+                return;
+            }
+            DialogResult r = MessageBox.Show(explicacao + "\n\n" +
+                "1. Aperte Sim: abro a página oficial" +
+                (loader == "optifine"
+                    ? " — baixe o OptiFine para Minecraft " + versao +
+                      " (se tiver a edição Light, ela é a mais leve)"
+                    : " — baixe o instalador (Installer) recomendado para o Minecraft " + versao) +
+                "\n2. Não feche esta janelinha: eu fico de olho na sua pasta Downloads\n" +
+                "3. Quando o download terminar, instalo sozinho e te aviso\n\n" +
+                "Já baixou em outro lugar? Aperte Não e escolha o arquivo na mão.",
+                nome + " oficial", MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Information);
+            if (r == DialogResult.Cancel) return;
+            if (r == DialogResult.No)
+            {
+                EscolherInstalador(dono, alvo, loader);
+                return;
+            }
+            DateTime comeco = DateTime.Now.AddSeconds(-5);
+            try { Process.Start(urlOficial); } catch { }
+            using (Form espera = JanelaAba("Esperando o " + nome + "...", 620, 380))
+            {
+                TituloAba(espera, "Esperando o " + nome + " baixar",
+                    "Baixe na página oficial que abriu. Estou de olho na sua pasta " +
+                    "Downloads: quando o arquivo do Minecraft " + versao +
+                    " terminar de baixar, instalo sozinho, sem você caçar pasta.");
+                Label estado = new Label {
+                    Text = "Procurando na pasta Downloads...",
+                    Left = 28, Top = 150, Width = 560, Height = 60,
+                    Font = new Font("Segoe UI", 12F), ForeColor = Tema.Verde };
+                espera.Controls.Add(estado);
+                BotaoZim manual = BotaoAba(espera,
+                    "Baixei em outro lugar: escolher o arquivo", 28, 250, 360, 46, false,
+                    delegate {
+                        espera.DialogResult = DialogResult.No;
+                        espera.Close();
+                    });
+                BotaoZim cancelar = BotaoAba(espera, "Cancelar", 408, 250, 160, 46, false,
+                    delegate {
+                        espera.DialogResult = DialogResult.Cancel;
+                        espera.Close();
+                    });
+                string achado = null;
+                long tamanhoVisto = -1;
+                int voltas = 0;
+                System.Windows.Forms.Timer relogio = new System.Windows.Forms.Timer();
+                relogio.Interval = 2000;
+                relogio.Tick += delegate {
+                    voltas++;
+                    string candidato = AcharBaixado(loader, versao, comeco);
+                    if (candidato == null)
+                    {
+                        estado.Text = "Procurando na pasta Downloads... (" +
+                            (voltas * 2) + "s)\nBaixe o " + nome + " para Minecraft " +
+                            versao + " na página oficial.";
+                        tamanhoVisto = -1;
+                        return;
+                    }
+                    long tamanho = 0;
+                    try { tamanho = new FileInfo(candidato).Length; } catch { }
+                    if (tamanho <= 0 || tamanho != tamanhoVisto)
+                    {
+                        // Ainda baixando: espera o tamanho parar de crescer.
+                        tamanhoVisto = tamanho;
+                        estado.Text = "Achei " + Path.GetFileName(candidato) +
+                            " baixando... esperando terminar.";
+                        return;
+                    }
+                    achado = candidato;
+                    relogio.Stop();
+                    espera.DialogResult = DialogResult.OK;
+                    espera.Close();
+                };
+                espera.FormClosed += delegate { relogio.Stop(); relogio.Dispose(); };
+                relogio.Start();
+                DialogResult resultado = espera.ShowDialog(dono);
+                if (resultado == DialogResult.OK && achado != null)
+                {
+                    InstalarArquivoOficial(dono, alvo, loader, achado);
+                    return;
+                }
+                if (resultado == DialogResult.No)
+                    EscolherInstalador(dono, alvo, loader);
+            }
+        }
+
+        // Procura o arquivo oficial baixado: Downloads e Area de Trabalho,
+        // nome com a versao certa, modificado depois do comeco da espera.
+        string AcharBaixado(string loader, string versao, DateTime desde)
+        {
+            List<string> pastas = new List<string>();
+            try
+            {
+                string perfil = Environment.GetFolderPath(
+                    Environment.SpecialFolder.UserProfile);
+                pastas.Add(Path.Combine(perfil, "Downloads"));
+                pastas.Add(Environment.GetFolderPath(
+                    Environment.SpecialFolder.DesktopDirectory));
+            }
+            catch { }
+            string melhor = null;
+            DateTime melhorHora = DateTime.MinValue;
+            foreach (string pasta in pastas)
+            {
+                if (string.IsNullOrEmpty(pasta) || !Directory.Exists(pasta)) continue;
+                string[] arquivos;
+                try { arquivos = Directory.GetFiles(pasta, "*.jar"); }
+                catch { continue; }
+                foreach (string arquivo in arquivos)
+                {
+                    string nomeArquivo = Path.GetFileName(arquivo);
+                    string minusculo = nomeArquivo.ToLowerInvariant();
+                    bool combina = loader == "optifine"
+                        ? minusculo.Contains("optifine") && nomeArquivo.Contains(versao)
+                        : minusculo.Contains("forge") && nomeArquivo.Contains(versao) &&
+                          minusculo.Contains("installer");
+                    if (!combina) continue;
+                    DateTime hora;
+                    try { hora = File.GetLastWriteTime(arquivo); }
+                    catch { continue; }
+                    if (hora < desde) continue;
+                    if (hora > melhorHora) { melhorHora = hora; melhor = arquivo; }
+                }
+            }
+            return melhor;
+        }
+
+        void InstalarArquivoOficial(Form dono, Instancia alvo, string loader, string arquivo)
+        {
+            if (loader == "optifine")
+            {
+                string pastaMods = Path.Combine(PastaDaInstancia(alvo), "mods");
+                Directory.CreateDirectory(pastaMods);
+                string destino = Path.Combine(pastaMods, Path.GetFileName(arquivo));
+                File.Copy(arquivo, destino, true);
+                string perfilForge = Motor.AcharJsonPerfil(
+                    Path.Combine(raiz, "loaders", Arquivos.LimparNome(alvo.Nome)), alvo.Versao);
+                if (perfilForge != null) alvo.Loader = "forge";
+                SalvarConfig();
+                RecarregarCombos();
+                Avisar("OptiFine detectado e instalado sozinho na instância " +
+                    alvo.Nome + ". Aperte JOGAR.", -1);
+                MessageBox.Show("Pronto! Achei o OptiFine baixado e instalei sozinho.\n\n" +
+                    "Instância: " + alvo.Nome + "\nMinecraft: " + alvo.Versao +
+                    "\nArquivo: " + Path.GetFileName(arquivo) +
+                    "\n\nAperte JOGAR.",
+                    "OptiFine instalado", MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                dono.Close();
+                return;
+            }
+            Avisar("Forge detectado. Instalando com o instalador oficial...", 20);
+            dono.Close();
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    Motor motor = new Motor(raiz, alvo, ContaAtual(), Avisar);
+                    motor.JavaCaminho = config.JavaCaminho;
+                    string java = motor.GarantirJavaPublico(
+                        Motor.JavaNecessario(alvo.Versao, null));
+                    Motor.InstalarPerfil(raiz, alvo, arquivo, java, Avisar);
+                    BeginInvoke((MethodInvoker)delegate {
+                        RecarregarCombos();
+                        Avisar("Forge instalado na instância " + alvo.Nome +
+                            ". Aperte JOGAR.", 100);
+                        MessageBox.Show("Forge instalado!\n\nInstância: " + alvo.Nome +
+                            "\nMinecraft: " + alvo.Versao + "\n\nAperte JOGAR.",
+                            "Carregadores", MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate {
+                        Erro("Não consegui instalar o Forge.", ex);
+                    });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
         }
 
         string NomeLoader(string loader)
@@ -3778,53 +4458,7 @@ namespace ZimPlay
                 Filter = "Arquivo do Minecraft|*.jar" })
             {
                 if (dlg.ShowDialog(dono) != DialogResult.OK) return;
-                string arquivo = dlg.FileName;
-                if (loader == "optifine")
-                {
-                    string pastaMods = Path.Combine(PastaDaInstancia(alvo), "mods");
-                    Directory.CreateDirectory(pastaMods);
-                    string destino = Path.Combine(pastaMods, Path.GetFileName(arquivo));
-                    File.Copy(arquivo, destino, true);
-                    // Se já tem Forge instalado, o OptiFine entra como mod dele.
-                    string perfilForge = Motor.AcharJsonPerfil(
-                        Path.Combine(raiz, "loaders", Arquivos.LimparNome(alvo.Nome)), alvo.Versao);
-                    if (perfilForge != null) alvo.Loader = "forge";
-                    SalvarConfig();
-                    RecarregarCombos();
-                    Avisar("OptiFine colocado na instância " + alvo.Nome + ". Aperte JOGAR.", -1);
-                    dono.Close();
-                    return;
-                }
-                Avisar("Instalando o Forge com o instalador oficial...", 20);
-                dono.Close();
-                Thread th = new Thread((ThreadStart)delegate {
-                    try
-                    {
-                        Motor motor = new Motor(raiz, alvo, ContaAtual(), Avisar);
-                        motor.JavaCaminho = config.JavaCaminho;
-                        string java = motor.GarantirJavaPublico(
-                            Motor.JavaNecessario(alvo.Versao, null));
-                        Motor.InstalarPerfil(raiz, alvo, arquivo, java, Avisar);
-                        BeginInvoke((MethodInvoker)delegate {
-                            RecarregarCombos();
-                            Avisar("Forge instalado na instância " + alvo.Nome +
-                                ". Aperte JOGAR.", 100);
-                            MessageBox.Show("Forge instalado!\n\nInstância: " + alvo.Nome +
-                                "\nMinecraft: " + alvo.Versao +
-                                "\n\nAperte JOGAR. Mods do Forge vão na pasta de mods " +
-                                "(aba Mods e reparo).",
-                                "Carregadores", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        BeginInvoke((MethodInvoker)delegate {
-                            Erro("Não consegui instalar o Forge.", ex);
-                        });
-                    }
-                });
-                th.IsBackground = true;
-                th.Start();
+                InstalarArquivoOficial(dono, alvo, loader, dlg.FileName);
             }
         }
 
@@ -3899,8 +4533,13 @@ namespace ZimPlay
                     config.JavaCaminho = java.Text.Trim(); SalvarConfig();
                 };
 
+                bool ehInstalado = File.Exists(Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory, "zimplay-instalado.txt"));
                 int topoPasta = linha("Pasta do jogo e dos dados",
-                    raiz + "  (mundos, mods e ajustes ficam aqui)");
+                    (ehInstalado
+                        ? "Versão instalável: fica no %AppData%\\ZIMPlay, o lugar de sempre. "
+                        : "Versão portátil: fica do lado do programa, levou a pasta levou tudo. ") +
+                    raiz);
                 BotaoZim abrirPasta = BotaoAba(f, "Abrir pasta", 480, topoPasta + 4, 120, 36, false,
                     delegate { try { Process.Start(raiz); } catch { } });
                 abrirPasta.Anchor = AnchorStyles.Right | AnchorStyles.Top;

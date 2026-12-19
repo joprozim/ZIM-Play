@@ -1,4 +1,4 @@
-// Instalador do ZIM Play - bonito, em português simples, sem pedir
+﻿// Instalador do ZIM Play - bonito, em português simples, sem pedir
 // administrador: instala na pasta do próprio usuário, cria atalhos e
 // desinstalador. O mesmo arquivo, copiado para a pasta de instalação
 // como "Desinstalar ZIM Play.exe", vira o desinstalador (--desinstalar).
@@ -341,11 +341,16 @@ namespace ZimPlayInstalador
                 catch { }
                 if (apagarDados.Checked)
                 {
-                    string dados = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                        "ZIMPlay-dados");
-                    try { if (Directory.Exists(dados)) Directory.Delete(dados, true); }
-                    catch { }
+                    // Dados da versao instalavel: %AppData%\ZIMPlay
+                    // (e a pasta antiga ZIMPlay-dados, se ainda existir).
+                    foreach (string nomePasta in new string[] { "ZIMPlay", "ZIMPlay-dados" })
+                    {
+                        string dados = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                            nomePasta);
+                        try { if (Directory.Exists(dados)) Directory.Delete(dados, true); }
+                        catch { }
+                    }
                 }
                 Apagar(Path.Combine(destino, "ZIMPlay.exe"));
                 Apagar(Path.Combine(destino, "zimplay-instalado.txt"));
