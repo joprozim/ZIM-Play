@@ -1,5 +1,10 @@
 # Novidades do ZIM Play
 
+## Correção — erro ao apertar JOGAR
+- Arrumado o erro que aparecia no Windows 7 ao apertar JOGAR (a mensagem em inglês falando de `Object[]` e `ArrayList`)
+- O launcher agora lê a lista de peças do jogo de qualquer jeito que ela venha, em todas as versões
+- Seus mundos e arquivos não foram apagados; é só baixar o programa novo e tentar de novo
+
 ## Etapa 1 — o coração leve
 - Programa nativo leve, sem navegador embutido, sem anúncio e sem rastreio
 - Botão JOGAR gigante, tudo em português simples

@@ -183,7 +183,7 @@ namespace ZimPlay
 
         Dictionary<string, object> LerJson(string url)
         {
-            return (Dictionary<string, object>)json.DeserializeObject(BaixarTexto(url));
+            return Obj(json.DeserializeObject(BaixarTexto(url)));
         }
 
         static string Sha1(string caminho)
@@ -213,8 +213,41 @@ namespace ZimPlay
             File.Move(tmp, destino);
         }
 
-        static Dictionary<string, object> Obj(object o) { return (Dictionary<string, object>)o; }
-        static ArrayList Lista(object o) { return (ArrayList)o; }
+        static Dictionary<string, object> Obj(object o)
+        {
+            Dictionary<string, object> d = o as Dictionary<string, object>;
+            if (d != null) return d;
+            IDictionary bruto = o as IDictionary;
+            if (bruto != null)
+            {
+                d = new Dictionary<string, object>();
+                foreach (DictionaryEntry par in bruto)
+                    d[par.Key == null ? "" : par.Key.ToString()] = par.Value;
+                return d;
+            }
+            return new Dictionary<string, object>();
+        }
+        // O JavaScriptSerializer nem sempre devolve o mesmo tipo de lista:
+        // no Windows 7 do Noob veio Object[] e o cast direto para ArrayList
+        // quebrava ao apertar JOGAR. Aqui aceitamos qualquer colecao.
+        static ArrayList Lista(object o)
+        {
+            if (o == null) return new ArrayList();
+            ArrayList lista = o as ArrayList;
+            if (lista != null) return lista;
+            object[] vetor = o as object[];
+            if (vetor != null) return new ArrayList(vetor);
+            ICollection colecao = o as ICollection;
+            if (colecao != null) return new ArrayList(colecao);
+            IEnumerable enumeravel = o as IEnumerable;
+            if (enumeravel != null && !(o is string))
+            {
+                lista = new ArrayList();
+                foreach (object item in enumeravel) lista.Add(item);
+                return lista;
+            }
+            return new ArrayList { o };
+        }
         static string Txt(Dictionary<string, object> d, string chave)
         {
             object v; return d.TryGetValue(chave, out v) && v != null ? v.ToString() : null;
