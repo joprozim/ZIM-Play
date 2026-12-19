@@ -1,5 +1,16 @@
 # Novidades do ZIM Play
 
+## Etapa 3 — mods e FPS
+- Botao "Deixar leve": um clique monta Fabric + Sodium + Lithium + FerriteCore na 1.16.5, tudo de fonte oficial (Fabric e Modrinth), com conferencia de arquivo
+- Preset pronto pro seu PC: graficos ajustados para PC fraco (ver 6 pedacos longe, grafico rapido, sem nuvem)
+- Loja de mods do Modrinth dentro do launcher: procura e instala mod, textura e shader so da versao certa, com dependencias junto
+- Aviso de peso antes de baixar: leve, medio ou pesado
+- Aviso de mod quebrado em portugues antes de abrir o jogo
+- Botao de reparo: confere tudo e baixa de novo so o que quebrou, sem apagar mundos
+- Colocar mod baixado na mao (.jar), serve para mods do CurseForge tambem
+- Ajuda com OptiFine na 1.12.2: voce baixa do site oficial dele e o launcher coloca no lugar
+- Snapshots escondidos: versoes de teste so aparecem se voce ligar a opcao
+
 ## Etapa 2 — conta e instancias
 - Login Microsoft oficial por codigo curto: voce entra na pagina da Microsoft, sua senha nunca passa pelo launcher
 - Para o login funcionar, o ZIM Play precisa de um aplicativo proprio aprovado pela Mojang (regra para todo launcher de terceiros; a aprovacao leva dias). Enquanto isso, o teste offline continua funcionando

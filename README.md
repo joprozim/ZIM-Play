@@ -41,7 +41,7 @@ Os arquivos do jogo ficam na pasta `ZIMPlay-dados`, do lado do programa. Apagou 
 |---|---|---|
 | 1 | Coração leve: abrir o jogo, Java automático, versões leves, JOGAR gigante | ✅ feita |
 | 2 | Login Microsoft oficial, várias contas, instâncias separadas, backup de mundo | ⏳ próxima |
-| 3 | Botão "deixar leve" (Fabric + Sodium), loja de mods, preset pro seu PC | ⏳ |
+| 3 | Botão "deixar leve" (Fabric + Sodium), loja de mods, preset pro seu PC | ✅ feita |
 | 4 | Visual completo com a cara do ZIM OS, atualizador, extras | ⏳ |
 
 ## Transparência

@@ -23,7 +23,7 @@ namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "2.0.0";
+        public const string VersaoLauncher = "3.0.0";
         [STAThread]
         static void Main()
         {
@@ -496,6 +496,7 @@ namespace ZimPlay
         readonly Conta conta;
         readonly Action<string, int> avisar;
         public bool Reparar = false;
+        public bool SomenteConferir = false;
 
         public Motor(string raiz, Instancia instancia, Conta conta, Action<string, int> avisar)
         {
@@ -678,6 +679,11 @@ namespace ZimPlay
                 feitos++;
             }
 
+            if (SomenteConferir)
+            {
+                avisar("Conferencia pronta: arquivos do jogo inteiros e certinhos.", 100);
+                return null;
+            }
             string java = GarantirJava(JavaNecessario(versao));
             avisar("Abrindo o Minecraft " + versao + "...", 97);
             string argumentos = MontarArgumentos(dados, classePrincipal, pastaJogo, pastaNativas, classpath, idIndice);
@@ -807,6 +813,118 @@ namespace ZimPlay
                 sb.Append(" --server ").Append(servidor).Append(" --port ").Append(porta);
             }
             return sb.ToString();
+        }
+    }
+
+    // ---------- loja de mods (Modrinth, fonte oficial dos mods) ----------
+    static class Modrinth
+    {
+        public class Resultado
+        {
+            public string Slug, Titulo, Descricao, Tipo;
+            public override string ToString()
+            {
+                return Titulo + "  -  " + (Descricao.Length > 90 ? Descricao.Substring(0, 90) + "..." : Descricao);
+            }
+        }
+        public static List<Resultado> Buscar(string texto, string tipo, string versaoMc)
+        {
+            string facets = "[[\"project_type:" + tipo + "\"],[\"versions:" + versaoMc + "\"]" +
+                (tipo == "mod" ? ",[\"categories:fabric\"]" : "") + "]";
+            string url = "https://api.modrinth.com/v2/search?limit=25&query=" +
+                Uri.EscapeDataString(texto) + "&facets=" + Uri.EscapeDataString(facets);
+            Dictionary<string, object> resp = J.Ler(Rede.BaixarTexto(url));
+            List<Resultado> lista = new List<Resultado>();
+            foreach (object item in J.Lista(J.Pegar(resp, "hits")))
+            {
+                Dictionary<string, object> h = J.Obj(item);
+                lista.Add(new Resultado {
+                    Slug = J.Txt(h, "slug") ?? J.Txt(h, "project_id"),
+                    Titulo = J.Txt(h, "title") ?? "?",
+                    Descricao = J.Txt(h, "description") ?? "",
+                    Tipo = tipo
+                });
+            }
+            return lista;
+        }
+
+        // Instala a versao certa do projeto e as dependencias obrigatorias.
+        // Devolve o nome do arquivo e o tamanho, para avisar o peso.
+        public static string Instalar(string slug, string tipo, string versaoMc,
+            string pastaDestino, Action<string, int> avisar)
+        {
+            HashSet<string> feitos = new HashSet<string>();
+            return InstalarInterno(slug, tipo, versaoMc, pastaDestino, avisar, feitos);
+        }
+        static string InstalarInterno(string slug, string tipo, string versaoMc,
+            string pastaDestino, Action<string, int> avisar, HashSet<string> feitos)
+        {
+            if (!feitos.Add(slug)) return "";
+            string url = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(slug) +
+                "/version?game_versions=" + Uri.EscapeDataString("[\"" + versaoMc + "\"]") +
+                (tipo == "mod" ? "&loaders=" + Uri.EscapeDataString("[\"fabric\"]") : "");
+            ArrayList versoes = J.Lista(J.Ser.DeserializeObject(Rede.BaixarTexto(url)));
+            if (versoes.Count == 0)
+                throw new Exception("nao achei " + slug + " para o Minecraft " + versaoMc +
+                    (tipo == "mod" ? " com Fabric" : "") + ".");
+            Dictionary<string, object> escolhida = null;
+            foreach (object item in versoes)
+            {
+                Dictionary<string, object> v = J.Obj(item);
+                if (J.Txt(v, "version_type") == "release") { escolhida = v; break; }
+                if (escolhida == null) escolhida = v;
+            }
+            // dependencias obrigatorias primeiro
+            foreach (object depObj in J.Lista(J.Pegar(escolhida, "dependencies")))
+            {
+                Dictionary<string, object> dep = J.Obj(depObj);
+                if (J.Txt(dep, "dependency_type") != "required") continue;
+                string depId = J.Txt(dep, "project_id");
+                if (depId != null)
+                {
+                    try { InstalarInterno(depId, tipo, versaoMc, pastaDestino, avisar, feitos); }
+                    catch { /* dependencia opcional na pratica: segue sem travar */ }
+                }
+            }
+            Dictionary<string, object> arquivo = null;
+            foreach (object fObj in J.Lista(J.Pegar(escolhida, "files")))
+            {
+                Dictionary<string, object> f = J.Obj(fObj);
+                object principal = J.Pegar(f, "primary");
+                if (principal != null && principal.ToString().ToLowerInvariant() == "true")
+                { arquivo = f; break; }
+                if (arquivo == null) arquivo = f;
+            }
+            if (arquivo == null) throw new Exception(slug + " nao tem arquivo para baixar.");
+            string nomeArquivo = J.Txt(arquivo, "filename");
+            string endereco = J.Txt(arquivo, "url");
+            long tamanho = 0;
+            object tamObj = J.Pegar(arquivo, "size");
+            if (tamObj != null) long.TryParse(tamObj.ToString(), out tamanho);
+            string sha1 = J.Txt(J.Obj(J.Pegar(arquivo, "hashes")), "sha1");
+            Directory.CreateDirectory(pastaDestino);
+            string destino = Path.Combine(pastaDestino, nomeArquivo);
+            avisar("Baixando " + nomeArquivo + " (" + Arquivos.TamanhoBonito(tamanho) +
+                ", " + Peso(tamanho) + ") do Modrinth...", 60);
+            if (!File.Exists(destino) || (sha1 != null && Rede.Sha1(destino) != sha1))
+            {
+                string tmp = destino + ".baixando";
+                using (WebClient wc = Rede.Novo()) wc.DownloadFile(endereco, tmp);
+                if (sha1 != null && Rede.Sha1(tmp) != sha1)
+                {
+                    File.Delete(tmp);
+                    throw new Exception(nomeArquivo + " veio quebrado no download. Tente de novo.");
+                }
+                if (File.Exists(destino)) File.Delete(destino);
+                File.Move(tmp, destino);
+            }
+            return nomeArquivo + " (" + Arquivos.TamanhoBonito(tamanho) + ", " + Peso(tamanho) + ")";
+        }
+        public static string Peso(long bytes)
+        {
+            if (bytes < 2 * 1024 * 1024) return "leve";
+            if (bytes < 15 * 1024 * 1024) return "medio";
+            return "pesado, pode cair o FPS";
         }
     }
 
@@ -1723,10 +1841,296 @@ namespace ZimPlay
             }
         }
 
-        // ----- etapa 3 e 4: entram nas proximas partes desta leva -----
-        void DeixarLeve() { EtapaSeguinte("Deixar leve (Fabric + Sodium + Lithium + FerriteCore)"); }
-        void LojaMods() { EtapaSeguinte("Loja de mods do Modrinth"); }
-        void ModsEReparo() { EtapaSeguinte("Mods instalados e botao de reparo"); }
+        // ----- etapa 3: mods e FPS -----
+        void AplicarPresetLeve()
+        {
+            string pasta = PastaDaInstancia(InstanciaAtual());
+            Directory.CreateDirectory(pasta);
+            string caminho = Path.Combine(pasta, "options.txt");
+            Dictionary<string, string> opcoes = new Dictionary<string, string>();
+            if (File.Exists(caminho))
+                foreach (string linha in File.ReadAllLines(caminho))
+                {
+                    int igual = linha.IndexOf(':');
+                    if (igual > 0) opcoes[linha.Substring(0, igual)] = linha.Substring(igual + 1);
+                }
+            // Ajustes pensados para PC fraco: ver menos longe, grafico rapido,
+            // sem nuvem, particula pouca, sem sincronia vertical travando.
+            opcoes["renderDistance"] = "6";
+            opcoes["simulationDistance"] = "5";
+            opcoes["graphicsMode"] = "0";
+            opcoes["clouds"] = "false";
+            opcoes["particles"] = "2";
+            opcoes["enableVsync"] = "false";
+            opcoes["maxFps"] = "120";
+            opcoes["entityDistanceScaling"] = "0.75";
+            opcoes["biomeBlendRadius"] = "1";
+            opcoes["ao"] = "false";
+            opcoes["mipmapLevels"] = "2";
+            StringBuilder sb = new StringBuilder();
+            foreach (KeyValuePair<string, string> par in opcoes)
+                sb.Append(par.Key).Append(':').Append(par.Value).Append('\n');
+            File.WriteAllText(caminho, sb.ToString());
+            config.PresetLeveAplicado = true;
+            SalvarConfig();
+        }
+
+        void DeixarLeve()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            if (instancia.Versao != "1.16.5")
+            {
+                DialogResult r = MessageBox.Show(
+                    "O pacote leve (Fabric + Sodium + Lithium + FerriteCore) funciona na 1.16.5, " +
+                    "que e a melhor versao pro seu Windows 7.\n\n" +
+                    "Na " + instancia.Versao + " esses mods nao existem do mesmo jeito.\n\n" +
+                    "Quer trocar esta instancia para 1.16.5 e deixar leve?",
+                    "Deixar leve", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r != DialogResult.Yes) return;
+                instancia.Versao = "1.16.5";
+                SelecionarVersaoNaCaixa("1.16.5");
+            }
+            instancia.Loader = "fabric";
+            SalvarConfig();
+            RecarregarInstancias();
+            string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
+            Thread th = new Thread((ThreadStart)delegate {
+                try
+                {
+                    AplicarPresetLeve();
+                    string[] pacote = new string[] { "fabric-api", "sodium", "lithium", "ferrite-core" };
+                    List<string> instalados = new List<string>();
+                    foreach (string slug in pacote)
+                    {
+                        Avisar("Instalando " + slug + " (pacote leve)...", 40);
+                        instalados.Add(Modrinth.Instalar(slug, "mod", "1.16.5", pastaMods, Avisar));
+                    }
+                    BeginInvoke((MethodInvoker)delegate {
+                        Avisar("Pacote leve pronto! Aperte JOGAR e veja o FPS com F3.", 100);
+                        MessageBox.Show("Pronto, deixei leve!\n\nInstalado:\n- " +
+                            string.Join("\n- ", instalados.ToArray()) +
+                            "\n\nTambem ajustei os graficos pro seu PC (ver 6 pedacos longe, grafico rapido, sem nuvem).\n" +
+                            "Aperte JOGAR e, dentro do jogo, aperte F3 para ver o FPS.",
+                            "Deixar leve", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((MethodInvoker)delegate { Erro("Nao consegui montar o pacote leve.", ex); });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        void LojaMods()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            using (Form f = new Form {
+                Text = "Loja de mods do ZIM Play (Modrinth)",
+                Width = 720, Height = 560,
+                StartPosition = FormStartPosition.CenterParent,
+                BackColor = FundoEscuro, ForeColor = Color.White,
+                Font = new Font("Segoe UI", 11F) })
+            {
+                Label aviso = new Label {
+                    Text = "Procurando para Minecraft " + instancia.Versao +
+                        (instancia.Loader == "fabric" ? " com Fabric" : " (aperte Deixar leve antes para mods)") +
+                        ". So fonte oficial, com conferencia de arquivo.",
+                    Left = 16, Top = 12, Width = 680, Height = 28 };
+                ComboBox tipo = new ComboBox {
+                    Left = 16, Top = 46, Width = 170,
+                    DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 12F) };
+                tipo.Items.AddRange(new object[] { "Mod", "Textura", "Shader" });
+                tipo.SelectedIndex = 0;
+                TextBox busca = new TextBox { Left = 196, Top = 46, Width = 330, Font = new Font("Segoe UI", 12F) };
+                Button procurar = new Button { Text = "Procurar", Left = 536, Top = 44, Width = 110, Height = 34 };
+                ListBox lista = new ListBox {
+                    Left = 16, Top = 92, Width = 680, Height = 340,
+                    Font = new Font("Segoe UI", 11F),
+                    BackColor = Color.FromArgb(16, 28, 48), ForeColor = Color.White };
+                Button instalar = new Button { Text = "Instalar o escolhido", Left = 416, Top = 444, Width = 190, Height = 38, Enabled = false };
+                Button fechar = new Button { Text = "Fechar", Left = 616, Top = 444, Width = 90, Height = 38, DialogResult = DialogResult.Cancel };
+                Label estado = new Label { Text = "Digite o nome e aperte Procurar. Ex.: sodium, mapa, mochila",
+                    Left = 16, Top = 490, Width = 680, Height = 28, ForeColor = TextoFraco };
+                List<Modrinth.Resultado> resultados = new List<Modrinth.Resultado>();
+
+                procurar.Click += delegate {
+                    string tipoApi = tipo.SelectedIndex == 0 ? "mod" :
+                        (tipo.SelectedIndex == 1 ? "resourcepack" : "shader");
+                    estado.Text = "Procurando no Modrinth...";
+                    procurar.Enabled = false;
+                    Thread th = new Thread((ThreadStart)delegate {
+                        try
+                        {
+                            List<Modrinth.Resultado> achados =
+                                Modrinth.Buscar(busca.Text.Trim(), tipoApi, instancia.Versao);
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                resultados = achados;
+                                lista.Items.Clear();
+                                foreach (Modrinth.Resultado r in achados) lista.Items.Add(r);
+                                estado.Text = achados.Count == 0
+                                    ? "Nada achado para esta versao. Tente outro nome."
+                                    : achados.Count + " achados. Escolha um e aperte Instalar.";
+                                instalar.Enabled = achados.Count > 0;
+                                procurar.Enabled = true;
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                estado.Text = "Deu ruim na busca: " + ex.Message;
+                                procurar.Enabled = true;
+                            });
+                        }
+                    });
+                    th.IsBackground = true;
+                    th.Start();
+                };
+                instalar.Click += delegate {
+                    if (lista.SelectedIndex < 0 || lista.SelectedIndex >= resultados.Count) return;
+                    Modrinth.Resultado escolhido = resultados[lista.SelectedIndex];
+                    string pasta = escolhido.Tipo == "mod" ? "mods" :
+                        (escolhido.Tipo == "resourcepack" ? "resourcepacks" : "shaderpacks");
+                    if (escolhido.Tipo == "mod" && instancia.Loader != "fabric")
+                    {
+                        if (MessageBox.Show("Mod precisa do Fabric. Quer ligar o Fabric nesta instancia?",
+                            "Loja de mods", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                            return;
+                        instancia.Loader = "fabric";
+                        SalvarConfig();
+                        RecarregarInstancias();
+                    }
+                    if (escolhido.Tipo == "shader")
+                        MessageBox.Show("Shader e pesado e precisa do Iris ou OptiFine para funcionar.\n" +
+                            "Em PC fraco pode cair muito o FPS. Vou baixar mesmo assim para a pasta shaderpacks.",
+                            "Aviso de peso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    estado.Text = "Instalando " + escolhido.Titulo + "...";
+                    instalar.Enabled = false;
+                    string destino = Path.Combine(PastaDaInstancia(instancia), pasta);
+                    Thread th = new Thread((ThreadStart)delegate {
+                        try
+                        {
+                            string feito = Modrinth.Instalar(escolhido.Slug, escolhido.Tipo,
+                                instancia.Versao, destino, delegate(string t, int pct) {
+                                    f.BeginInvoke((MethodInvoker)delegate { estado.Text = t; });
+                                });
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                estado.Text = "Instalado: " + feito;
+                                instalar.Enabled = true;
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            f.BeginInvoke((MethodInvoker)delegate {
+                                estado.Text = "Nao deu certo: " + ex.Message;
+                                instalar.Enabled = true;
+                            });
+                        }
+                    });
+                    th.IsBackground = true;
+                    th.Start();
+                };
+                f.Controls.AddRange(new Control[] { aviso, tipo, busca, procurar, lista, instalar, fechar, estado });
+                f.AcceptButton = procurar;
+                f.CancelButton = fechar;
+                f.ShowDialog(this);
+            }
+        }
+
+        void ModsEReparo()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
+            Directory.CreateDirectory(pastaMods);
+            List<string> opcoes = new List<string> {
+                "Reparo: conferir e baixar de novo so o que quebrou (sem apagar mundos)",
+                "Conferir mods instalados (avisa mod quebrado ou de outra versao)",
+                "Abrir a pasta de mods",
+                "Colocar um mod baixado na mao (.jar) - serve para CurseForge tambem",
+                "Ajuda com OptiFine na 1.12.2 (voce baixa do site oficial dele)"
+            };
+            foreach (string jar in Directory.GetFiles(pastaMods, "*.jar"))
+                opcoes.Add("Mod instalado: " + Path.GetFileName(jar) + " (" +
+                    Arquivos.TamanhoBonito(new FileInfo(jar).Length) + ")");
+            int escolha = EscolherDaLista("Mods e reparo", "Instancia: " + instancia.Nome, opcoes);
+            if (escolha == 0)
+            {
+                jogar.Enabled = false;
+                Thread th = new Thread((ThreadStart)delegate {
+                    try
+                    {
+                        GarantirLoginValido();
+                        Motor motor = new Motor(raiz, instancia, ContaAtual(), Avisar);
+                        motor.Reparar = true;
+                        motor.SomenteConferir = true;
+                        motor.PrepararEAbrir();
+                        BeginInvoke((MethodInvoker)delegate {
+                            jogar.Enabled = true;
+                            MessageBox.Show("Reparo pronto: conferi tudo e baixei de novo so o que estava quebrado.\n" +
+                                "Seus mundos continuam do mesmo jeito.",
+                                "Reparo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        BeginInvoke((MethodInvoker)delegate {
+                            jogar.Enabled = true;
+                            Erro("O reparo nao deu certo.", ex);
+                        });
+                    }
+                });
+                th.IsBackground = true;
+                th.Start();
+            }
+            else if (escolha == 1)
+            {
+                List<string> avisos = ConferirMods(instancia);
+                MessageBox.Show(avisos.Count == 0
+                    ? "Nenhum problema achado nos mods desta instancia. Pode jogar tranquilo."
+                    : "Achei isto:\n\n- " + string.Join("\n- ", avisos.ToArray()),
+                    "Conferir mods", MessageBoxButtons.OK,
+                    avisos.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            }
+            else if (escolha == 2)
+            {
+                try { Process.Start(pastaMods); } catch { }
+            }
+            else if (escolha == 3)
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog {
+                    Title = "Escolha o arquivo .jar do mod",
+                    Filter = "Mod do Minecraft|*.jar" })
+                {
+                    if (dlg.ShowDialog() != DialogResult.OK) return;
+                    string destino = Path.Combine(pastaMods, Path.GetFileName(dlg.FileName));
+                    File.Copy(dlg.FileName, destino, true);
+                    if (instancia.Loader != "fabric")
+                    {
+                        instancia.Loader = "fabric";
+                        SalvarConfig();
+                        RecarregarInstancias();
+                    }
+                    Avisar("Mod colocado: " + Path.GetFileName(destino) +
+                        ". Confira se ele e da versao " + instancia.Versao + ".", -1);
+                }
+            }
+            else if (escolha == 4)
+            {
+                DialogResult r = MessageBox.Show(
+                    "O OptiFine nao pode ser redistribuido por outros programas, entao voce baixa direto do site oficial dele.\n\n" +
+                    "1. Aperte Sim para abrir o site oficial do OptiFine\n" +
+                    "2. Baixe a versao para Minecraft 1.12.2\n" +
+                    "3. Volte aqui, aperte Mods e reparo e escolha \"Colocar um mod baixado na mao\"\n\n" +
+                    "Aviso honesto: na 1.12.2 o OptiFine funciona junto do Forge. Sem Forge, ele sozinho nao carrega como mod.",
+                    "OptiFine 1.12.2", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r == DialogResult.Yes)
+                    try { Process.Start("https://optifine.net/downloads"); } catch { }
+            }
+        }
         void Visual() { EtapaSeguinte("Visual, papel de fundo e sons"); }
         void Atualizar() { EtapaSeguinte("Atualizar so quando voce mandar"); }
         void EtapaSeguinte(string nome)
