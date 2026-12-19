@@ -23,14 +23,14 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("ZIM Play")]
 [assembly: AssemblyProduct("ZIM Play")]
-[assembly: AssemblyVersion("5.2.0.0")]
-[assembly: AssemblyFileVersion("5.2.0.0")]
+[assembly: AssemblyVersion("5.2.1.0")]
+[assembly: AssemblyFileVersion("5.2.1.0")]
 
 namespace ZimPlay
 {
     static class Program
     {
-        public const string VersaoLauncher = "5.2.0";
+        public const string VersaoLauncher = "5.2.1";
         [STAThread]
         static void Main(string[] args)
         {
@@ -41,7 +41,26 @@ namespace ZimPlay
                 Console.WriteLine(Atualizador.CompararVersoes(args[1], args[2]));
                 return;
             }
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2 (Windows 7)
+            // Rede no Windows 7: Mojang, Fabric e Modrinth só aceitam
+            // conexão segura nova (TLS 1.2). Sem forçar isso, o .NET
+            // antigo tenta o jeito velho e a conexão "falha" sem motivo
+            // claro. Também desligamos a conferência de lista de
+            // certificados revogados, que no Windows 7 velho trava ou
+            // derruba a conexão; os arquivos continuam conferidos por
+            // hash (SHA-1/SHA-256) antes de serem usados.
+            try
+            {
+                ServicePointManager.SecurityProtocol =
+                    (SecurityProtocolType)(3072 | 768 | 192); // TLS 1.2, 1.1 e 1.0
+            }
+            catch
+            {
+                try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
+                catch { }
+            }
+            try { ServicePointManager.Expect100Continue = false; } catch { }
+            try { ServicePointManager.DefaultConnectionLimit = 16; } catch { }
+            try { ServicePointManager.CheckCertificateRevocationList = false; } catch { }
             // Limpeza da atualizacao: apaga a versao antiga que sobrou ao
             // lado (ZIMPlay-antigo.exe) e temporarios, em segundo plano.
             Atualizador.LimparRestos();
@@ -103,16 +122,77 @@ namespace ZimPlay
         }
     }
 
+    // WebClient com prazo generoso e descompactação: no Windows 7, sem
+    // prazo a conexão pode ficar pendurada para sempre numa internet
+    // fraca, e o download nunca termina nem dá erro.
+    class ClienteRede : WebClient
+    {
+        protected override WebRequest GetWebRequest(Uri endereco)
+        {
+            HttpWebRequest req = (HttpWebRequest)base.GetWebRequest(endereco);
+            req.Timeout = 10 * 60 * 1000;
+            req.ReadWriteTimeout = 10 * 60 * 1000;
+            req.AutomaticDecompression =
+                DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            req.KeepAlive = true;
+            return req;
+        }
+    }
+
     static class Rede
     {
+        // Falha passageira (internet piscou, servidor ocupado) tenta de
+        // novo sozinho até 3 vezes. Erro de verdade (arquivo não existe,
+        // pedido recusado) não adianta repetir: mostra na hora.
+        public static bool PodeTentarDeNovo(WebException ex)
+        {
+            if (ex.Response != null)
+            {
+                int codigo = (int)((HttpWebResponse)ex.Response).StatusCode;
+                return codigo == 408 || codigo == 429 || codigo >= 500;
+            }
+            return ex.Status == WebExceptionStatus.Timeout ||
+                   ex.Status == WebExceptionStatus.ConnectFailure ||
+                   ex.Status == WebExceptionStatus.NameResolutionFailure ||
+                   ex.Status == WebExceptionStatus.SecureChannelFailure ||
+                   ex.Status == WebExceptionStatus.ConnectionClosed ||
+                   ex.Status == WebExceptionStatus.ReceiveFailure ||
+                   ex.Status == WebExceptionStatus.SendFailure;
+        }
         public static string BaixarTexto(string url)
         {
-            try
+            for (int tentativa = 1; ; tentativa++)
             {
-                using (WebClient wc = Novo())
-                    return Encoding.UTF8.GetString(wc.DownloadData(url));
+                try
+                {
+                    using (WebClient wc = Novo())
+                        return Encoding.UTF8.GetString(wc.DownloadData(url));
+                }
+                catch (WebException ex)
+                {
+                    if (tentativa >= 3 || !PodeTentarDeNovo(ex))
+                        throw new Exception(Traduzir(ex, url));
+                    Thread.Sleep(1200 * tentativa);
+                }
             }
-            catch (WebException ex) { throw new Exception(Traduzir(ex, url)); }
+        }
+        public static void BaixarArquivo(string url, string destinoTmp)
+        {
+            for (int tentativa = 1; ; tentativa++)
+            {
+                try
+                {
+                    using (WebClient wc = Novo()) wc.DownloadFile(url, destinoTmp);
+                    return;
+                }
+                catch (WebException ex)
+                {
+                    try { if (File.Exists(destinoTmp)) File.Delete(destinoTmp); } catch { }
+                    if (tentativa >= 3 || !PodeTentarDeNovo(ex))
+                        throw new Exception(Traduzir(ex, url));
+                    Thread.Sleep(1500 * tentativa);
+                }
+            }
         }
         // Traduz erro de rede para português simples, dizendo o que fazer.
         // Nada de "400 Bad Request" cru na tela da pessoa.
@@ -174,7 +254,7 @@ namespace ZimPlay
         }
         public static WebClient Novo()
         {
-            WebClient wc = new WebClient();
+            WebClient wc = new ClienteRede();
             wc.Headers[HttpRequestHeader.UserAgent] = "ZIMPlay/" + Program.VersaoLauncher + " (launcher leve; contato pelo GitHub joprozim/ZIM-Play)";
             return wc;
         }
@@ -286,11 +366,13 @@ namespace ZimPlay
         public string Versao = "1.16.5";
         public string Loader = "vanilla"; // vanilla | fabric | quilt | forge | neoforge | optifine
         public string LoaderVersao = "";
+        public bool PacoteLeve = false; // pacote leve (FPS) ligado nesta instância
         public string Servidor = "";
         public long SegundosJogados = 0;
         public override string ToString()
         {
-            string nomeLoader = Loader == "fabric" ? " + Fabric (leve)" :
+            string nomeLoader = Loader == "fabric" && PacoteLeve ? " + pacote leve LIGADO" :
+                Loader == "fabric" ? " + Fabric" :
                 Loader == "quilt" ? " + Quilt" :
                 Loader == "forge" ? " + Forge" :
                 Loader == "neoforge" ? " + NeoForge" :
@@ -636,8 +718,7 @@ namespace ZimPlay
             Directory.CreateDirectory(Path.GetDirectoryName(destino));
             avisar(rotulo, pct);
             string tmp = destino + ".baixando";
-            try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, tmp); }
-            catch (WebException ex) { throw new Exception(Rede.Traduzir(ex, url)); }
+            Rede.BaixarArquivo(url, tmp);
             if (shaEsperado != null && Rede.Sha1(tmp) != shaEsperado)
             {
                 File.Delete(tmp);
@@ -687,11 +768,11 @@ namespace ZimPlay
             string api = "https://api.adoptium.net/v3/binary/latest/" + versaoJava +
                 "/ga/windows/" + arquitetura + "/jre/hotspot/normal/eclipse";
             string zip = Path.Combine(raiz, "java" + versaoJava + ".zip");
-            try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(api, zip); }
-            catch (WebException ex)
+            try { Rede.BaixarArquivo(api, zip); }
+            catch (Exception ex)
             {
                 throw new Exception("não consegui baixar o Java " + versaoJava + ". " +
-                    Rede.Traduzir(ex, api) +
+                    ex.Message +
                     (versaoJava > 8 && !Environment.Is64BitOperatingSystem
                         ? " Neste Windows de 32 bits, o Java novo nem existe: use versões até a 1.16.5."
                         : ""));
@@ -1137,8 +1218,7 @@ namespace ZimPlay
                 avisar("Baixando o instalador oficial do NeoForge " + escolhida + "...", 28);
                 string url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/" +
                     escolhida + "/neoforge-" + escolhida + "-installer.jar";
-                try { using (WebClient wc = Rede.Novo()) wc.DownloadFile(url, destino + ".baixando"); }
-                catch (WebException ex) { throw new Exception(Rede.Traduzir(ex, url)); }
+                Rede.BaixarArquivo(url, destino + ".baixando");
                 File.Move(destino + ".baixando", destino);
             }
             return destino;
@@ -1397,7 +1477,7 @@ namespace ZimPlay
             if (!File.Exists(destino) || (sha1 != null && Rede.Sha1(destino) != sha1))
             {
                 string tmp = destino + ".baixando";
-                using (WebClient wc = Rede.Novo()) wc.DownloadFile(endereco, tmp);
+                Rede.BaixarArquivo(endereco, tmp);
                 if (sha1 != null && Rede.Sha1(tmp) != sha1)
                 {
                     File.Delete(tmp);
@@ -1430,7 +1510,7 @@ namespace ZimPlay
 
     static class Atualizador
     {
-        const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versão.json";
+        const string UrlVersao = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/versao.json";
         const string UrlNovidades = "https://raw.githubusercontent.com/joprozim/ZIM-Play/main/NOVIDADES.md";
 
         // Compara 5.0.0 com 4.0.9 do jeito certo (numero por numero).
@@ -1470,7 +1550,7 @@ namespace ZimPlay
                 UrlVersao + "?t=" + DateTime.UtcNow.Ticks, 8000);
             Dictionary<string, object> dados = J.Ler(texto);
             InfoAtualizacao info = new InfoAtualizacao();
-            info.Versao = J.Txt(dados, "versão");
+            info.Versao = J.Txt(dados, "versao");
             info.UrlArquivo = J.Txt(dados, "arquivo_url");
             info.UrlB64 = J.Txt(dados, "arquivo_b64_url");
             info.Sha256 = J.Txt(dados, "sha256");
@@ -1874,6 +1954,8 @@ namespace ZimPlay
         ComboBox comboConta, comboInstancia, comboVersao;
         TextBox nomeOffline, servidor;
         Button jogar;
+        BotaoZim botaoLeve;
+        bool ajustandoCaixas; // mexendo nas caixas por codigo, sem disparar troca
         ProgressBar barra;
         Label status, ram, tempoJogado;
         CheckBox fecharAoAbrir, snapshots;
@@ -2143,14 +2225,14 @@ namespace ZimPlay
             fundo.Controls.Add(faixaAtualizacao);
 
             // ---------- jogar ----------
-            BotaoZim deixarLeve = new BotaoZim {
+            botaoLeve = new BotaoZim {
                 Text = "Deixar leve (FPS)", Left = margem, Top = 720 - 132,
                 Width = 216, Height = 72,
                 Font = new Font("Segoe UI", 14F, FontStyle.Bold),
                 Anchor = AnchorStyles.Left | AnchorStyles.Bottom
             };
-            deixarLeve.Click += delegate { DeixarLeve(); };
-            fundo.Controls.Add(deixarLeve);
+            botaoLeve.Click += delegate { AlternarPacoteLeve(); };
+            fundo.Controls.Add(botaoLeve);
 
             jogar = new BotaoZim {
                 Text = "JOGAR", Left = margem + 232, Top = 720 - 132,
@@ -2320,6 +2402,16 @@ namespace ZimPlay
                 "\n\nSeus mundos não foram apagados.",
                 "ZIM Play", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+        // Erro com botão de tentar de novo, sem a pessoa ficar presa.
+        void ErroComRetry(string titulo, Exception ex, Action tentarDeNovo)
+        {
+            DialogResult r = MessageBox.Show(titulo + "\n\nMotivo: " +
+                Rede.TraduzirGeral(ex) +
+                "\n\nSeus mundos não foram apagados." +
+                "\n\nQuer tentar de novo agora?",
+                "ZIM Play", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (r == DialogResult.Yes && tentarDeNovo != null) tentarDeNovo();
+        }
 
         // ----- configuracao -----
         Config CarregarConfig()
@@ -2366,6 +2458,7 @@ namespace ZimPlay
             servidor.Text = InstanciaAtual().Servidor;
             SelecionarVersaoNaCaixa(InstanciaAtual().Versao);
             AtualizarTempoJogado();
+            AtualizarBotaoLeve();
             MostrarSkin();
         }
         void SelecionarVersaoNaCaixa(string versao)
@@ -2407,12 +2500,59 @@ namespace ZimPlay
             servidor.Text = InstanciaAtual().Servidor;
             SelecionarVersaoNaCaixa(InstanciaAtual().Versao);
             AtualizarTempoJogado();
+            AtualizarBotaoLeve();
             SalvarConfig();
         }
         void TrocarVersao()
         {
-            if (comboVersao.SelectedIndex < 0) return;
-            InstanciaAtual().Versao = VersaoDaCaixa();
+            if (comboVersao.SelectedIndex < 0 || ajustandoCaixas) return;
+            Instancia instancia = InstanciaAtual();
+            string nova = VersaoDaCaixa();
+            if (nova == instancia.Versao) return;
+            // Pacote leve só existe na 1.16.5. Ao trocar de versão, ele
+            // NÃO vai junto escondido: pergunta e desliga de verdade,
+            // para a instância não ficar travada como "leve" numa
+            // versão onde o pacote nem existe.
+            if (PacoteLeveLigado(instancia) && nova != "1.16.5")
+            {
+                DialogResult r = MessageBox.Show(
+                    "O pacote leve (FPS) só funciona na 1.16.5.\n\n" +
+                    "Quer desligar o pacote leve e usar a " + nova +
+                    " normal, sem mods?\n\n" +
+                    "Seus mundos ficam guardados, e você pode ligar o pacote " +
+                    "leve de novo quando voltar para a 1.16.5.",
+                    "Trocar de versão", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+                if (r != DialogResult.Yes)
+                {
+                    ajustandoCaixas = true;
+                    SelecionarVersaoNaCaixa(instancia.Versao);
+                    ajustandoCaixas = false;
+                    return;
+                }
+                DesligarPacoteLeve(instancia, false);
+            }
+            else if ((instancia.Loader == "fabric" || instancia.Loader == "quilt") &&
+                     !Motor.VersaoMaiorQue(nova, "1.13.2"))
+            {
+                DialogResult r = MessageBox.Show(
+                    "O " + (instancia.Loader == "fabric" ? "Fabric" : "Quilt") +
+                    " não existe na " + nova + " (começa na 1.14).\n\n" +
+                    "Quer desligar o carregador e usar a " + nova + " normal?",
+                    "Trocar de versão", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+                if (r != DialogResult.Yes)
+                {
+                    ajustandoCaixas = true;
+                    SelecionarVersaoNaCaixa(instancia.Versao);
+                    ajustandoCaixas = false;
+                    return;
+                }
+                instancia.Loader = "vanilla";
+                instancia.LoaderVersao = "";
+                instancia.PacoteLeve = false;
+            }
+            instancia.Versao = nova;
             SalvarConfig();
             RecarregarInstancias();
         }
@@ -2422,6 +2562,109 @@ namespace ZimPlay
             comboInstancia.Items.Clear();
             foreach (Instancia i in config.Instancias) comboInstancia.Items.Add(i);
             comboInstancia.SelectedIndex = Math.Max(0, Math.Min(atual, config.Instancias.Count - 1));
+            AtualizarBotaoLeve();
+        }
+
+        // ----- pacote leve liga/desliga -----
+        static readonly string[] ModsDoPacoteLeve =
+            new string[] { "fabric-api", "sodium", "lithium", "ferritecore", "ferrite-core" };
+        bool PacoteLeveLigado(Instancia instancia)
+        {
+            if (instancia.PacoteLeve) return true;
+            // Migração: quem ligou o pacote numa versão antiga do ZIM
+            // Play não tem a marquinha nova. Se está Fabric na 1.16.5
+            // com o Sodium na pasta, é o pacote leve ligado.
+            if (instancia.Loader == "fabric" && instancia.Versao == "1.16.5")
+            {
+                try
+                {
+                    string mods = Path.Combine(PastaDaInstancia(instancia), "mods");
+                    if (Directory.Exists(mods))
+                        foreach (string jar in Directory.GetFiles(mods, "sodium*.jar"))
+                        {
+                            instancia.PacoteLeve = true;
+                            return true;
+                        }
+                }
+                catch { }
+            }
+            return false;
+        }
+        void AtualizarBotaoLeve()
+        {
+            if (botaoLeve == null || config == null || config.Instancias.Count == 0) return;
+            bool ligado = PacoteLeveLigado(InstanciaAtual());
+            botaoLeve.Text = ligado ? "Pacote leve: LIGADO\n(toque para desligar)"
+                                    : "Deixar leve (FPS)";
+            botaoLeve.Font = new Font("Segoe UI", ligado ? 12F : 14F, FontStyle.Bold);
+            botaoLeve.Principal = ligado;
+            botaoLeve.Invalidate();
+        }
+        void AlternarPacoteLeve()
+        {
+            SomClique();
+            Instancia instancia = InstanciaAtual();
+            if (PacoteLeveLigado(instancia))
+            {
+                DialogResult r = MessageBox.Show(
+                    "Desligar o pacote leve desta instância?\n\n" +
+                    "Ela volta a ser Minecraft normal, sem os mods de FPS. " +
+                    "Os mods ficam guardados numa pasta separada, então ligar " +
+                    "de novo depois é rapidinho. Seus mundos não são apagados.",
+                    "Pacote leve", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (r != DialogResult.Yes) return;
+                DesligarPacoteLeve(instancia, true);
+            }
+            else DeixarLeve();
+        }
+        void DesligarPacoteLeve(Instancia instancia, bool avisar)
+        {
+            string pasta = PastaDaInstancia(instancia);
+            string mods = Path.Combine(pasta, "mods");
+            string guardados = Path.Combine(pasta, "mods-desativados");
+            try
+            {
+                if (Directory.Exists(mods))
+                    foreach (string jar in Directory.GetFiles(mods, "*.jar"))
+                    {
+                        string nome = Path.GetFileName(jar).ToLowerInvariant();
+                        foreach (string prefixo in ModsDoPacoteLeve)
+                            if (nome.StartsWith(prefixo))
+                            {
+                                Directory.CreateDirectory(guardados);
+                                string destino = Path.Combine(guardados, Path.GetFileName(jar));
+                                if (File.Exists(destino)) File.Delete(destino);
+                                File.Move(jar, destino);
+                                break;
+                            }
+                    }
+            }
+            catch { }
+            instancia.Loader = "vanilla";
+            instancia.LoaderVersao = "";
+            instancia.PacoteLeve = false;
+            SalvarConfig();
+            RecarregarInstancias();
+            if (avisar)
+                Avisar("Pacote leve DESLIGADO. Esta instância voltou ao Minecraft normal, sem mods.", -1);
+        }
+        // Ao religar, reaproveita os mods guardados ao desligar.
+        void RestaurarModsGuardados(Instancia instancia)
+        {
+            string pasta = PastaDaInstancia(instancia);
+            string guardados = Path.Combine(pasta, "mods-desativados");
+            string mods = Path.Combine(pasta, "mods");
+            try
+            {
+                if (!Directory.Exists(guardados)) return;
+                Directory.CreateDirectory(mods);
+                foreach (string jar in Directory.GetFiles(guardados, "*.jar"))
+                {
+                    string destino = Path.Combine(mods, Path.GetFileName(jar));
+                    if (!File.Exists(destino)) File.Move(jar, destino);
+                }
+            }
+            catch { }
         }
 
         void CarregarVersoesDaMojang()
@@ -2875,6 +3118,23 @@ namespace ZimPlay
                 conta.Nome = nome.Length == 0 ? "Jogador" : nome;
             }
             SalvarConfig();
+            // Carregador que não existe nesta versão: avisa ANTES de
+            // baixar o jogo inteiro, e oferece desligar na hora.
+            if ((instancia.Loader == "fabric" || instancia.Loader == "quilt") &&
+                !Motor.VersaoMaiorQue(instancia.Versao, "1.13.2"))
+            {
+                DialogResult r = MessageBox.Show(
+                    "Esta instância está com " +
+                    (instancia.Loader == "fabric" ? "Fabric" : "Quilt") +
+                    " ligado, mas ele não existe no Minecraft " + instancia.Versao +
+                    " (começa na 1.14). É isso que fazia dar erro ao jogar.\n\n" +
+                    "Quer desligar o carregador e jogar a " + instancia.Versao +
+                    " normal, sem mods?",
+                    "Carregador incompatível", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (r != DialogResult.Yes) return;
+                DesligarPacoteLeve(instancia, true);
+            }
             if (Motor.VersaoMaiorQue(instancia.Versao, "1.16.5") &&
                 Environment.OSVersion.Version.Major < 10)
             {
@@ -2948,7 +3208,8 @@ namespace ZimPlay
                     BeginInvoke((MethodInvoker)delegate {
                         jogar.Enabled = true;
                         Show();
-                        Erro("Não consegui abrir o jogo.", ex);
+                        ErroComRetry("Não consegui abrir o jogo.", ex,
+                            delegate { Comecar(reparo); });
                     });
                 }
             });
@@ -3087,8 +3348,9 @@ namespace ZimPlay
 
         void DeixarLeve()
         {
-            SomClique();
             Instancia instancia = InstanciaAtual();
+            string versaoAntes = instancia.Versao;
+            string loaderAntes = instancia.Loader;
             if (instancia.Versao != "1.16.5")
             {
                 DialogResult r = MessageBox.Show(
@@ -3096,19 +3358,17 @@ namespace ZimPlay
                     "que é a melhor versão pro seu Windows 7.\n\n" +
                     "Na " + instancia.Versao + " o Fabric nem existe (começa na 1.14): " +
                     "lá o leve é Forge + OptiFine, na aba Carregadores.\n\n" +
-                    "Quer trocar esta instância para 1.16.5 e deixar leve?",
+                    "Quer trocar esta instância para 1.16.5 e ligar o pacote leve? " +
+                    "Depois dá pra desligar no mesmo botão.",
                     "Deixar leve", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (r != DialogResult.Yes) return;
-                instancia.Versao = "1.16.5";
-                SelecionarVersaoNaCaixa("1.16.5");
             }
-            instancia.Loader = "fabric";
-            SalvarConfig();
-            RecarregarInstancias();
             string pastaMods = Path.Combine(PastaDaInstancia(instancia), "mods");
+            Avisar("Ligando o pacote leve: baixando os mods de FPS...", 20);
             Thread th = new Thread((ThreadStart)delegate {
                 try
                 {
+                    RestaurarModsGuardados(instancia);
                     AplicarPresetLeve();
                     string[] pacote = new string[] { "fabric-api", "sodium", "lithium", "ferrite-core" };
                     List<string> instalados = new List<string>();
@@ -3117,18 +3377,44 @@ namespace ZimPlay
                         Avisar("Instalando " + slug + " (pacote leve)...", 40);
                         instalados.Add(Modrinth.Instalar(slug, "mod", "1.16.5", pastaMods, Avisar));
                     }
+                    // Só agora, com tudo baixado, a instância vira leve.
+                    // Antes era o contrário: marcava Fabric primeiro e, se
+                    // a conexão falhasse, ela ficava travada como leve.
+                    instancia.Versao = "1.16.5";
+                    instancia.Loader = "fabric";
+                    instancia.PacoteLeve = true;
                     BeginInvoke((MethodInvoker)delegate {
-                        Avisar("Pacote leve pronto! Aperte JOGAR e veja o FPS com F3.", 100);
-                        MessageBox.Show("Pronto, deixei leve!\n\nInstalado:\n- " +
+                        SalvarConfig();
+                        ajustandoCaixas = true;
+                        SelecionarVersaoNaCaixa("1.16.5");
+                        ajustandoCaixas = false;
+                        RecarregarInstancias();
+                        Avisar("Pacote leve LIGADO! Aperte JOGAR e veja o FPS com F3.", 100);
+                        MessageBox.Show("Pronto, pacote leve LIGADO!\n\nInstalado:\n- " +
                             string.Join("\n- ", instalados.ToArray()) +
-                            "\n\nTambem ajustei os gráficos pro seu PC (ver 6 pedaços longe, gráfico rápido, sem nuvem).\n" +
-                            "Aperte JOGAR e, dentro do jogo, aperte F3 para ver o FPS.",
+                            "\n\nTambém ajustei os gráficos pro seu PC (ver 6 pedaços longe, gráfico rápido, sem nuvem)." +
+                            "\n\nAperte JOGAR e, dentro do jogo, aperte F3 para ver o FPS." +
+                            "\nPara desligar depois, toque no mesmo botão, que agora mostra LIGADO.",
                             "Deixar leve", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     });
                 }
                 catch (Exception ex)
                 {
-                    BeginInvoke((MethodInvoker)delegate { Erro("Não consegui montar o pacote leve.", ex); });
+                    // Falhou: a instância volta a ser exatamente o que era.
+                    instancia.Versao = versaoAntes;
+                    instancia.Loader = loaderAntes;
+                    instancia.PacoteLeve = false;
+                    BeginInvoke((MethodInvoker)delegate {
+                        SalvarConfig();
+                        ajustandoCaixas = true;
+                        SelecionarVersaoNaCaixa(versaoAntes);
+                        ajustandoCaixas = false;
+                        RecarregarInstancias();
+                        Avisar("Pacote leve não ligou. A instância continua como estava.", -1);
+                        ErroComRetry("Não consegui montar o pacote leve. " +
+                            "A instância NÃO ficou travada: continua como estava antes.",
+                            ex, delegate { DeixarLeve(); });
+                    });
                 }
             });
             th.IsBackground = true;

@@ -1,5 +1,17 @@
 # Novidades do ZIM Play
 
+## Versão 5.2.1 — baixar sem erro e pacote leve que liga e desliga
+- Arrumado o erro que impedia instalar qualquer versão: uma peça antiga do jogo (nas versões 1.8.9, 1.10.2 e 1.12.2) era pedida num endereço que não existe, e o servidor respondia o tal erro 404. Agora o ZIM Play baixa só as peças que a Mojang listou para o Windows
+- Conexão mais forte no Windows 7: o ZIM Play agora força a conexão segura nova que Mojang, Fabric e Modrinth exigem, e se a internet piscar no meio de um download ele tenta de novo sozinho até 3 vezes, em vez de desistir na primeira falha
+- Pacote leve agora LIGA e DESLIGA no mesmo botão: quando está ligado, o botão mostra "Pacote leve: LIGADO (toque para desligar)". Desligar volta a instância ao Minecraft normal, sem mods, e guarda os mods de FPS numa pasta separada para religar rapidinho
+- Se o pacote leve falhar ao baixar, a instância NÃO fica mais travada como leve: ela continua exatamente como estava, e o aviso de erro pergunta se quer tentar de novo
+- Trocar de versão ficou intuitivo: se o pacote leve está ligado e você escolhe outra versão (por exemplo 1.10.2 ou 1.7), o ZIM Play pergunta se quer desligar o pacote e usar aquela versão normal. O pacote não vai mais junto escondido para uma versão onde ele nem existe
+- Se uma instância antiga ficou com Fabric ligado numa versão onde ele não existe, ao apertar JOGAR o ZIM Play avisa antes de baixar qualquer coisa e oferece desligar o carregador na hora
+- Todo erro ao jogar ou ao montar o pacote leve agora pergunta "Quer tentar de novo agora?", em português simples
+- Atualização limpa: depois de atualizar, a versão antiga que ficava aberta e o arquivo antigo ao lado são apagados sozinhos, deixando um ZIMPlay.exe só. Mundos, contas e ajustes não são tocados
+- Continua leve para PC fraco, fecha quando o jogo abre e atualiza pela faixa verde
+
+
 ## Versão 5.2.0 — logozinha, versão portátil e versão instalável
 - Agora o ZIM Play tem logozinha própria: o Z verde da marca aparece no arquivo, na barra de tarefas, no atalho e na janela do programa, em todos os tamanhos, do ícone pequeno até o grande
 - Duas versões para baixar, do jeito que você preferir: a PORTÁTIL (ZIMPlay-Portatil.zip) não instala nada, é descompactar e abrir, e os mundos e ajustes ficam na pasta do lado do programa, ótima para pendrive; a INSTALÁVEL (ZIMPlay-Instalador.exe) é um instalador bonito em português, sem pedir administrador, que cria atalho na área de trabalho e no menu Iniciar e deixa um desinstalador pronto
